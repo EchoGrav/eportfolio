@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.echograv.eportfolio",
+  "name": "ePortfolio",
+  "version": "0.3.0",
+  "author": "EchoGrav",
+  "license": "MIT",
+  "description": "Generic ePortfolio / lesson journal for school: document learning situations across any subject, keep entries organized per date and subject, and export them as a clean PDF report.",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "ePortfolio",
+    "description": "School ePortfolio journal with a dashboard popup. Subject-neutral: works for science, math, history or any other learning situation. Local-only; PDF export planned.",
+    "category": "Productivity",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "language": "",
+      "remindersEnabled": false,
+      "reminderOffsetMinutes": 10,
+      "reminderIntervalMinutes": 15,
+      "reminderMaxCount": 5
+    },
+    "schema": [
+      {
+        "key": "language",
+        "type": "string",
+        "label": "Language",
+        "defaultValue": "",
+        "description": "UI language. Empty follows the system language."
+      },
+      {
+        "key": "remindersEnabled",
+        "type": "boolean",
+        "label": "Enable reminders",
+        "defaultValue": false,
+        "description": "Show reminders for incomplete entries."
+      },
+      {
+        "key": "reminderOffsetMinutes",
+        "type": "integer",
+        "label": "First reminder offset (minutes)",
+        "min": 1,
+        "max": 60,
+        "step": 1,
+        "defaultValue": 10,
+        "description": "Minutes after lesson ends before the first reminder."
+      },
+      {
+        "key": "reminderIntervalMinutes",
+        "type": "integer",
+        "label": "Reminder interval (minutes)",
+        "min": 5,
+        "max": 120,
+        "step": 5,
+        "defaultValue": 15,
+        "description": "Minutes between repeated reminders."
+      },
+      {
+        "key": "reminderMaxCount",
+        "type": "integer",
+        "label": "Maximum reminders per lesson",
+        "min": 1,
+        "max": 20,
+        "step": 1,
+        "defaultValue": 5,
+        "description": "Maximum number of reminders before stopping."
+      }
+    ]
+  }
+}
