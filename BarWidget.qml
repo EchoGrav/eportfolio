@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import qs.Commons
 import qs.Ui
@@ -9,12 +10,24 @@ BarWidget {
   id: root
   moduleName: "io.github.echograv.eportfolio"
 
-  readonly property string lang: I18n.resolveLanguage(Qt.locale().name, setting("language", ""))
-  readonly property string iconGlyph: "\uF02D"
+  property var eportfolioService: null
 
-  readonly property var eportfolioService: bar && bar.shell && typeof bar.shell.serviceFor === "function"
-    ? bar.shell.serviceFor(root.moduleName)
-    : null
+  function refreshService() {
+    var candidate = bar && bar.shell && typeof bar.shell.serviceFor === "function"
+      ? bar.shell.serviceFor(root.moduleName)
+      : null
+    if (candidate === root.eportfolioService) return
+    root.eportfolioService = candidate
+    root.injectPanel()
+  }
+
+  // The service's config is authoritative once it has loaded. The widget
+  // setting is only a pre-config fallback, never a competing panel setting.
+  readonly property bool serviceConfigReady: root.eportfolioService
+    && root.eportfolioService.configReady === true
+  readonly property string lang: I18n.resolveLanguage(Qt.locale().name,
+    root.serviceConfigReady ? String(root.eportfolioService.config.language || "") : setting("language", ""))
+  readonly property string iconGlyph: "\uF02D"
 
   readonly property bool opened: panelLoader.item
     ? panelLoader.item.opened === true
@@ -27,6 +40,8 @@ BarWidget {
   readonly property bool isAllDone: eportfolioService && eportfolioService.allDone
 
   function open() {
+    root.refreshService()
+    root.injectPanel()
     if (panelLoader.item) panelLoader.item.open()
   }
 
@@ -35,11 +50,49 @@ BarWidget {
   }
 
   function toggle() {
+    root.refreshService()
+    root.injectPanel()
     if (panelLoader.item) panelLoader.item.toggle()
   }
 
   function closeForPopoutSwitch() {
     if (panelLoader.item) panelLoader.item.closeForPopoutSwitch()
+  }
+
+  function _focusedMonitorName() {
+    var monitor = Hyprland.focusedMonitor
+    return monitor && monitor.name ? String(monitor.name) : ""
+  }
+
+  function _focusedMonitorWidget() {
+    if (!root.bar || typeof root.bar.moduleWidgets !== "function") return null
+    var wanted = root._focusedMonitorName()
+    if (wanted === "") return null
+    var peers = root.bar.moduleWidgets(root.moduleName) || []
+    for (var i = 0; i < peers.length; i++) {
+      var peer = peers[i]
+      if (peer && peer.screen && String(peer.screen.name || "") === wanted) return peer
+    }
+    return null
+  }
+
+  function _openLessonHere(lessonId) {
+    if (panelLoader.item && typeof panelLoader.item.openLesson === "function") {
+      panelLoader.item.openLesson(String(lessonId || ""))
+    } else {
+      root.open()
+    }
+  }
+
+  // openLesson is an IPC target. Route it to the instance on the focused
+  // monitor; never broadcast to every bar widget.
+  function openLesson(lessonId) {
+    var peer = root._focusedMonitorWidget()
+    if (peer && peer !== root && typeof peer._openLessonHere === "function") {
+      peer._openLessonHere(lessonId)
+      return
+    }
+    root._openLessonHere(lessonId)
   }
 
   function injectPanel() {
@@ -55,8 +108,18 @@ BarWidget {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  onBarChanged: injectPanel()
+  onBarChanged: {
+    root.refreshService()
+    root.injectPanel()
+  }
   onSettingsChanged: injectPanel()
+
+  Timer {
+    interval: 500
+    repeat: true
+    running: !root.eportfolioService
+    onTriggered: root.refreshService()
+  }
 
   Loader {
     id: panelLoader
@@ -64,6 +127,7 @@ BarWidget {
     source: Qt.resolvedUrl("Panel.qml")
     visible: false
     onLoaded: {
+      root.refreshService()
       root.injectPanel()
       Qt.callLater(root.injectPanel)
     }
@@ -77,6 +141,7 @@ BarWidget {
     function show(): void { root.open() }
     function hide(): void { root.close() }
     function toggle(): void { root.toggle() }
+    function openLesson(lessonId: string): void { root.openLesson(lessonId) }
   }
 
   BarIconButton {

@@ -12,6 +12,7 @@ var _de = {
   "panel.demoNotice": "Dies ist eine Demo-Ansicht. Die Daten werden nicht gespeichert.",
   "panel.loadingNotice": "Daten werden geladen …",
   "panel.errorNotice": "Fehler beim Zugriff auf die Daten.",
+  "panel.storageProtected": "Eine Datendatei ist schreibgeschützt; sie wird nicht überschrieben.",
 
   "nav.dashboard": "Übersicht",
   "nav.history": "Historie",
@@ -71,6 +72,7 @@ var _de = {
   "entry.results": "Ergebnisse",
   "entry.individualWork": "Einzelarbeit",
   "entry.groupWork": "Gruppenarbeit",
+  "entry.groupWorkBehavior": "Verhalten in der Gruppenarbeit",
   "entry.classTest": "Klassenarbeit",
 
   "entry.learning": "Lernfortschritt",
@@ -99,6 +101,7 @@ var _de = {
   "entry.socialLearned": "Was habe ich gelernt?",
 
   "entry.reflection": "Persönliche Reflexion",
+  "entry.personalReflection": "Persönliche Reflexion",
   "entry.reflection.placeholder": "Deine persönlichen Gedanken zur Stunde …",
 
   "entries.section": "Heutige Einträge",
@@ -197,7 +200,271 @@ var _de = {
   "schedule.addForDate": "Stunde für %1 hinzufügen",
   "schedule.entriesForDate": "Stunden am %1",
   "schedule.noEntriesForDate": "Keine Stunden an diesem Tag",
-  "schedule.patternType": "Muster-Typ"
+  "schedule.patternType": "Muster-Typ",
+
+  "common.enabled": "Aktiviert",
+  "common.disabled": "Deaktiviert",
+  "common.enable": "Aktivieren",
+  "common.disable": "Deaktivieren",
+  "common.readOnly": "Schreibgeschützt",
+  "common.notAvailable": "Nicht verfügbar",
+  "common.unknown": "Unbekannt",
+  "common.minutes": "%1 Min.",
+  "common.refresh": "Aktualisieren",
+  "common.retry": "Erneut versuchen",
+
+  "status.planned": "Geplant",
+  "status.completed": "Abgeschlossen",
+  "status.skipped": "Übersprungen",
+  "status.cancelled": "Ausgefallen",
+  "status.event": "Veranstaltung",
+
+  "config.title": "Konfiguration",
+  "config.open": "Konfigurationsdatei öffnen",
+  "config.language": "Sprache",
+  "config.language.system": "Systemsprache",
+  "config.exportDir": "Exportverzeichnis",
+  "config.exportDir.hint": "Leer lassen für den Dokumente-Ordner.",
+  "config.invalid": "config.json ist ungültig. Standardwerte werden nur schreibgeschützt angezeigt.",
+  "config.future": "config.json stammt aus einer neueren Version. Die Datei wird nicht überschrieben.",
+  "config.notReady": "Die Konfiguration wird noch geladen.",
+  "config.readOnly": "Schreibgeschützt: Die Konfigurationsdatei wird nicht verändert.",
+  "config.created": "Standardkonfiguration erstellt.",
+  "config.saved": "Konfiguration gespeichert.",
+  "config.saveFailed": "Konfiguration konnte nicht gespeichert werden: %1",
+  "config.openFailed": "Konfigurationsdatei konnte nicht geöffnet werden: %1",
+  "config.editorFallback": "Standard-Editor nicht verfügbar, verwende xdg-open.",
+  "config.ensureFailed": "Konfigurationsdatei konnte nicht angelegt werden.",
+  "config.comment.schemaVersion": "Internes Dateiformat. Nicht ändern.",
+  "config.comment.language": "Sprache: \"\" = Systemsprache, \"de\" oder \"en\".",
+  "config.comment.remindersEnabled": "Erinnerungen nach Unterrichtsende aktivieren (true/false).",
+  "config.comment.reminderOffsetMinutes": "Minuten nach Unterrichtsende bis zur ersten Erinnerung.",
+  "config.comment.reminderIntervalMinutes": "Abstand zwischen weiteren Erinnerungen in Minuten.",
+  "config.comment.reminderMaxCount": "Maximale Anzahl Erinnerungen pro Stunde.",
+  "config.comment.exportDir": "Zielordner für den PDF-Export. Leer = Dokumente-Ordner; ~/... oder absoluter Pfad.",
+
+  "reminder.disabled": "Erinnerungen sind deaktiviert.",
+  "reminder.sent": "Erinnerung gesendet.",
+  "notification.reminder.title": "ePortfolio: %1",
+  "notification.reminder.body": "Für %1 fehlt noch ein Journaleintrag. Klicken, um die Stunde zu öffnen.",
+  "notification.reminder.fallback": "Klicken, um das ePortfolio-Panel zu öffnen.",
+  "notification.reminder.failed": "Benachrichtigung konnte nicht gesendet werden: %1",
+  "notification.reminder.missingCli": "Benachrichtigungs-CLI nicht gefunden.",
+  "notification.reminder.clickAction": "Klick öffnet die Stunde.",
+
+  "export.title": "Lernjournal / ePortfolio",
+  "export.heading.entries": "Einträge",
+  "export.schoolYear": "Schuljahr %1/%2",
+  "export.subject": "Fach",
+  "export.date": "Datum",
+  "export.startTime": "Beginn",
+  "export.duration": "Dauer",
+  "export.status": "Status",
+  "export.titleField": "Thema",
+  "export.note": "Notiz",
+  "export.cancellationReason": "Grund für den Ausfall",
+  "export.eventDetails": "Veranstaltungsdetails",
+  "export.journal": "Journal",
+  "export.noJournal": "Kein Journaleintrag vorhanden.",
+  "export.generated": "Erstellt am %1",
+  "export.scope.day": "Tag",
+  "export.scope.range": "Zeitraum",
+  "export.scope.all": "Gesamtes Portfolio",
+  "export.noEntries": "Keine Einträge vorhanden.",
+  "export.running": "Export läuft …",
+  "export.loadFailed": "Exportdaten konnten nicht geladen werden: %1",
+  "export.dirFailed": "Exportverzeichnis konnte nicht erstellt werden: %1",
+  "export.htmlFailed": "HTML-Datei konnte nicht geschrieben werden: %1",
+  "export.chromiumMissing": "Chromium wurde nicht gefunden.",
+  "export.chromiumFailed": "Chromium ist mit Code %1 fehlgeschlagen.",
+  "export.pdfMissing": "PDF wurde nicht erstellt.",
+  "export.minutes": "%1 Min.",
+
+  "history.loading": "Historie wird geladen …",
+  "history.loadFailed": "Historie konnte nicht geladen werden: %1",
+  "history.invalidDate": "Ungültiges Datum: %1",
+  "history.blocked": "Die Datei ist schreibgeschützt und wird nicht überschrieben.",
+  "history.saved": "Tag gespeichert.",
+  "history.saveFailed": "Speichern fehlgeschlagen: %1",
+  "history.rollbackFailed": "Journal-Rollback fehlgeschlagen: %1",
+  "history.rollbackSkipped": "Journal-Rollback übersprungen, weil inzwischen neuere Daten geschrieben wurden.",
+  "history.scheduleManaged": "Fach, Beginn und Dauer werden vom Stundenplan verwaltet. Status, Titel, Notiz und Journal bleiben bearbeitbar.",
+  "history.entryAdded": "Eintrag hinzugefügt.",
+
+  "filter.subject": "Fach",
+  "filter.allSubjects": "Alle Fächer",
+  "filter.scope": "Bereich",
+  "filter.from": "Von",
+  "filter.to": "Bis",
+
+  "error.invalidDate": "Ungültiges Datum: %1",
+  "error.writeBlocked": "Schreibgeschützt: Die Datei wird nicht überschrieben.",
+  "error.readFailed": "Lesen fehlgeschlagen: %1",
+  "error.saveFailed": "Speichern fehlgeschlagen: %1",
+  "error.invalidData": "Ungültige Daten.",
+  "error.openFailed": "Öffnen fehlgeschlagen: %1",
+  "error.processFailed": "Prozess fehlgeschlagen: %1",
+  "error.notLoaded": "Daten sind noch nicht geladen.",
+
+  "nav.overview": "Übersicht",
+  "nav.newEntry": "Neuer Eintrag",
+  "nav.export": "Export",
+  "export.pageTitle": "PDF-Export",
+
+  "panel.config": "Konfiguration öffnen",
+  "panel.serviceUnavailable": "Der ePortfolio-Dienst ist nicht verfügbar.",
+  "panel.serviceError": "Der ePortfolio-Dienst konnte nicht geladen werden.",
+
+  "header.profile": "Profil bearbeiten",
+  "header.schedule": "Stundenplan",
+  "header.settings": "Einstellungen",
+
+  "overview.profile": "Profil",
+  "overview.editProfile": "Profil bearbeiten",
+  "overview.manageSchedule": "Stundenplan bearbeiten",
+  "overview.today": "Heutige Stunden",
+  "overview.week": "Diese Woche",
+  "overview.weeklyStats": "Wochenstatistik",
+  "overview.studentProfile": "Schülerprofil",
+  "overview.due": "Fällige Stunden",
+  "overview.dueHint": "Noch nicht eingetragen",
+  "overview.dueLabel": "fällig",
+  "overview.dueCount": "%1 fällig",
+  "overview.openCount": "%1 offen",
+  "overview.lessonOne": "1 Stunde",
+  "overview.lessonMany": "%1 Stunden",
+  "overview.noDue": "Keine fälligen Stunden.",
+  "overview.noDueHint": "Alle fälligen Stunden sind eingetragen.",
+  "overview.profileEmpty": "Keine Profilangaben hinterlegt.",
+  "overview.noLessons": "Für heute sind keine Stunden gespeichert.",
+  "overview.noLessonsHint": "Lege über den Tab Neuer Eintrag eine Stunde an.",
+  "overview.weekEmpty": "Noch keine gespeicherten Stunden in dieser Woche.",
+  "overview.status": "Status",
+
+  "stats.open": "Offen",
+  "stats.completed": "Abgeschlossen",
+  "stats.cancelled": "Ausgefallen",
+  "stats.weekOpen": "Offen (Woche)",
+  "stats.weekCompleted": "Abgeschlossen (Woche)",
+  "stats.weekCancelled": "Ausgefallen (Woche)",
+
+  "lesson.editTitle": "Stunde bearbeiten",
+  "lesson.subject": "Fach / Aktivität",
+  "lesson.startTime": "Beginn",
+  "lesson.duration": "Dauer (Min.)",
+  "lesson.title": "Thema",
+  "lesson.note": "Notiz",
+  "lesson.status": "Status",
+  "lesson.cancellationReason": "Grund für den Ausfall",
+  "lesson.cancellationReason.placeholder": "Warum ist die Stunde ausgefallen?",
+  "lesson.eventDetails": "Veranstaltungsdetails",
+  "lesson.eventDetails.placeholder": "Was ist geplant?",
+  "lesson.save": "Stunde speichern",
+  "lesson.saved": "Stunde gespeichert.",
+  "lesson.statusChanged": "Status aktualisiert.",
+  "lesson.notFound": "Stunde nicht gefunden: %1",
+  "lesson.reasonRequired": "Bitte gib einen Grund für den Ausfall an.",
+
+  "profile.editTitle": "Profil bearbeiten",
+  "profile.saved": "Profil gespeichert.",
+  "profile.saveFailed": "Profil konnte nicht gespeichert werden: %1",
+
+  "schedule.manageTitle": "Stundenplan",
+  "schedule.addTitle": "Stunde zum Stundenplan hinzufügen",
+  "schedule.editTitle": "Stundenplan-Eintrag bearbeiten",
+  "schedule.save": "Stundenplan speichern",
+  "schedule.saved": "Stundenplan gespeichert.",
+  "schedule.saveFailed": "Stundenplan konnte nicht gespeichert werden: %1",
+  "schedule.error.notFound": "Stundenplan-Eintrag wurde nicht gefunden.",
+  "schedule.removed": "Stundenplan-Eintrag entfernt.",
+  "schedule.selectDate": "Wähle ein Datum im Kalender.",
+  "schedule.noEntries": "Keine wiederkehrenden Stunden an diesem Tag.",
+  "schedule.recurrence": "Wiederholung",
+  "schedule.cycleWeeks": "Zykluslänge (Wochen)",
+  "schedule.add": "Hinzufügen",
+  "schedule.update": "Aktualisieren",
+  "schedule.error.subject": "Bitte gib ein Fach an.",
+  "schedule.error.time": "Bitte gib eine gültige Uhrzeit an (HH:MM).",
+  "schedule.error.duration": "Bitte gib eine positive Dauer an.",
+  "schedule.error.recurrence": "Bitte wähle eine Wiederholung.",
+  "schedule.error.cycleWeeks": "Die Zykluslänge muss mindestens 2 Wochen betragen.",
+
+  "entry.newTitle": "Neuer Eintrag",
+  "entry.newSubtitle": "Erfasse einen Einzeltermin oder lege eine wiederkehrende Stunde an.",
+  "entry.form.date": "Datum (JJJJ-MM-TT)",
+  "entry.form.date.placeholder": "JJJJ-MM-TT",
+  "entry.form.subject": "Fach / Aktivität",
+  "entry.form.subject.placeholder": "z. B. Mathematik",
+  "entry.form.startTime": "Beginn (HH:MM)",
+  "entry.form.startTime.placeholder": "HH:MM",
+  "entry.form.duration": "Dauer (Min.)",
+  "entry.form.duration.placeholder": "45",
+  "entry.form.title": "Thema / Titel",
+  "entry.form.title.placeholder": "Worum geht es?",
+  "entry.form.notes": "Notizen",
+  "entry.form.notes.placeholder": "Beobachtungen, Aufgaben oder Journalinhalt",
+  "entry.form.status": "Status",
+  "entry.form.cancellationReason": "Grund für den Ausfall",
+  "entry.form.eventDetails": "Veranstaltungsdetails",
+  "entry.form.kind": "Art des Eintrags",
+  "entry.form.single": "Einzeltermin",
+  "entry.form.singleHint": "Wird nur am ausgewählten Datum gespeichert.",
+  "entry.form.recurring": "Wiederkehrender Stundenplan",
+  "entry.form.recurringHint": "Wird zusätzlich als Stundenplan-Eintrag gespeichert.",
+  "entry.form.recurrence": "Wiederholung",
+  "entry.form.recurrence.placeholder": "Wiederholung wählen",
+  "entry.form.cycleWeeks": "Zykluslänge (Wochen)",
+  "entry.form.endDate": "Enddatum (optional)",
+  "entry.form.saving": "Speichert …",
+  "entry.form.saved": "Eintrag gespeichert.",
+  "entry.form.save": "Eintrag speichern",
+  "entry.error.subject": "Bitte gib ein Fach oder eine Aktivität an.",
+  "entry.error.time": "Bitte gib eine gültige Uhrzeit an (HH:MM).",
+  "entry.error.duration": "Bitte gib eine positive Dauer in Minuten an.",
+  "entry.error.status": "Bitte wähle einen gültigen Status.",
+  "entry.error.cancellationReason": "Bitte gib einen Grund für den Ausfall an.",
+  "entry.error.recurrence": "Bitte wähle eine Wiederholung.",
+  "entry.error.cycleWeeks": "Die Zykluslänge muss mindestens 2 Wochen betragen.",
+  "entry.error.endDate": "Das Enddatum ist ungültig oder liegt vor dem Startdatum.",
+  "entry.error.scheduleRollback": "Der Stundenplan-Eintrag konnte nicht zurückgenommen werden: %1",
+  "entry.error.saveTimeout": "Das Speichern dauert ungewöhnlich lange. Bitte prüfe das Quickshell-Log und versuche es erneut.",
+
+  "history.listTitle": "Gespeicherte Tage",
+  "history.detailTitle": "Tag anzeigen",
+  "history.loadingDates": "Gespeicherte Tage werden geladen …",
+  "history.noDates": "Noch keine gespeicherten Tage.",
+  "history.selectDate": "Wähle einen Tag aus der Liste.",
+  "history.lessons": "Stunden",
+  "history.journal": "Journal",
+  "history.noJournal": "Kein Journalinhalt vorhanden.",
+  "history.readOnly": "Schreibgeschützt. Entsperre den Tag, um Änderungen vorzunehmen.",
+  "history.editMode": "Bearbeitungsmodus aktiv.",
+  "history.unlock": "Bearbeitung entsperren",
+  "history.lock": "Bearbeitung sperren",
+  "history.dirty": "Ungespeicherte Änderungen.",
+  "history.save": "Tag speichern",
+  "history.saving": "Wird gespeichert …",
+  "history.saveFirst": "Bitte speichere oder verwirf zuerst die Änderungen.",
+  "history.discardWarning": "Ungespeicherte Änderungen gehen verloren, wenn du diesen Tag verlässt.",
+  "history.discard": "Änderungen verwerfen",
+  "history.stay": "Weiter bearbeiten",
+  "history.date": "Datum",
+  "history.entries": "%1 Stunden",
+
+  "export.scope": "Bereich",
+  "export.scope.currentDay": "Aktueller Tag",
+  "export.scope.range": "Zeitraum",
+  "export.scope.all": "Alle Einträge",
+  "export.subjectFilter": "Fachfilter (optional)",
+  "export.subjectFilter.placeholder": "Alle Fächer",
+  "export.dateFrom": "Von (JJJJ-MM-TT)",
+  "export.dateTo": "Bis (JJJJ-MM-TT)",
+  "export.start": "PDF exportieren",
+  "export.progress": "Export läuft …",
+  "export.savedTo": "PDF gespeichert: %1",
+  "export.errorRange": "Bitte gib einen gültigen Zeitraum an (Von ≤ Bis).",
+  "export.errorFrom": "Bitte gib ein gültiges Startdatum an.",
+  "export.errorTo": "Bitte gib ein gültiges Enddatum an."
 };
 
 var _en = {
@@ -209,6 +476,7 @@ var _en = {
   "panel.demoNotice": "This is a demo view. Your data is not saved.",
   "panel.loadingNotice": "Loading data …",
   "panel.errorNotice": "Error accessing data.",
+  "panel.storageProtected": "A data file is read-only and will not be overwritten.",
 
   "nav.dashboard": "Dashboard",
   "nav.history": "History",
@@ -268,6 +536,7 @@ var _en = {
   "entry.results": "Results",
   "entry.individualWork": "Individual Work",
   "entry.groupWork": "Group Work",
+  "entry.groupWorkBehavior": "Group Work Behavior",
   "entry.classTest": "Class Test",
 
   "entry.learning": "Learning Progress",
@@ -296,6 +565,7 @@ var _en = {
   "entry.socialLearned": "What did I learn?",
 
   "entry.reflection": "Personal Reflection",
+  "entry.personalReflection": "Personal Reflection",
   "entry.reflection.placeholder": "Your personal thoughts about the lesson …",
 
   "entries.section": "Today's Entries",
@@ -394,14 +664,286 @@ var _en = {
   "schedule.addForDate": "Add lesson for %1",
   "schedule.entriesForDate": "Lessons on %1",
   "schedule.noEntriesForDate": "No lessons on this day",
-  "schedule.patternType": "Pattern type"
+  "schedule.patternType": "Pattern type",
+
+  "common.enabled": "Enabled",
+  "common.disabled": "Disabled",
+  "common.enable": "Enable",
+  "common.disable": "Disable",
+  "common.readOnly": "Read-only",
+  "common.notAvailable": "Not available",
+  "common.unknown": "Unknown",
+  "common.minutes": "%1 min",
+  "common.refresh": "Refresh",
+  "common.retry": "Retry",
+
+  "status.planned": "Planned",
+  "status.completed": "Completed",
+  "status.skipped": "Skipped",
+  "status.cancelled": "Cancelled",
+  "status.event": "Event",
+
+  "config.title": "Configuration",
+  "config.open": "Open configuration file",
+  "config.language": "Language",
+  "config.language.system": "System language",
+  "config.exportDir": "Export directory",
+  "config.exportDir.hint": "Leave empty to use the Documents folder.",
+  "config.invalid": "config.json is invalid. Defaults are shown read-only.",
+  "config.future": "config.json was written by a newer version. The file will not be overwritten.",
+  "config.notReady": "Configuration is still loading.",
+  "config.readOnly": "Read-only: the configuration file will not be changed.",
+  "config.created": "Default configuration created.",
+  "config.saved": "Configuration saved.",
+  "config.saveFailed": "Configuration could not be saved: %1",
+  "config.openFailed": "Configuration file could not be opened: %1",
+  "config.editorFallback": "Default editor unavailable, using xdg-open.",
+  "config.ensureFailed": "Configuration file could not be created.",
+  "config.comment.schemaVersion": "Internal file format. Do not change.",
+  "config.comment.language": "Language: \"\" = system language, \"de\" or \"en\".",
+  "config.comment.remindersEnabled": "Enable reminders after lessons end (true/false).",
+  "config.comment.reminderOffsetMinutes": "Minutes after lesson end until the first reminder.",
+  "config.comment.reminderIntervalMinutes": "Minutes between further reminders.",
+  "config.comment.reminderMaxCount": "Maximum number of reminders per hour.",
+  "config.comment.exportDir": "Target folder for PDF export. Empty = Documents folder; ~/... or absolute path.",
+
+  "reminder.disabled": "Reminders are disabled.",
+  "reminder.sent": "Reminder sent.",
+  "notification.reminder.title": "ePortfolio: %1",
+  "notification.reminder.body": "A journal entry for %1 is still missing. Click to open the lesson.",
+  "notification.reminder.fallback": "Click to open the ePortfolio panel.",
+  "notification.reminder.failed": "Notification could not be sent: %1",
+  "notification.reminder.missingCli": "Notification CLI not found.",
+  "notification.reminder.clickAction": "Click opens the lesson.",
+
+  "export.title": "Learning Journal / ePortfolio",
+  "export.heading.entries": "Entries",
+  "export.schoolYear": "School year %1/%2",
+  "export.subject": "Subject",
+  "export.date": "Date",
+  "export.startTime": "Start",
+  "export.duration": "Duration",
+  "export.status": "Status",
+  "export.titleField": "Topic",
+  "export.note": "Note",
+  "export.cancellationReason": "Cancellation reason",
+  "export.eventDetails": "Event details",
+  "export.journal": "Journal",
+  "export.noJournal": "No journal entry available.",
+  "export.generated": "Created on %1",
+  "export.scope.day": "Day",
+  "export.scope.range": "Date range",
+  "export.scope.all": "Entire portfolio",
+  "export.noEntries": "No entries available.",
+  "export.running": "Export in progress …",
+  "export.loadFailed": "Export data could not be loaded: %1",
+  "export.dirFailed": "Export directory could not be created: %1",
+  "export.htmlFailed": "HTML file could not be written: %1",
+  "export.chromiumMissing": "Chromium was not found.",
+  "export.chromiumFailed": "Chromium failed with code %1.",
+  "export.pdfMissing": "The PDF was not created.",
+  "export.minutes": "%1 min",
+
+  "history.loading": "Loading history …",
+  "history.loadFailed": "History could not be loaded: %1",
+  "history.invalidDate": "Invalid date: %1",
+  "history.blocked": "The file is read-only and will not be overwritten.",
+  "history.saved": "Day saved.",
+  "history.saveFailed": "Saving failed: %1",
+  "history.rollbackFailed": "Journal rollback failed: %1",
+  "history.rollbackSkipped": "Journal rollback skipped because newer data was written in the meantime.",
+  "history.scheduleManaged": "Subject, start time and duration are managed by the schedule. Status, title, note and journal remain editable.",
+  "history.entryAdded": "Entry added.",
+
+  "filter.subject": "Subject",
+  "filter.allSubjects": "All subjects",
+  "filter.scope": "Scope",
+  "filter.from": "From",
+  "filter.to": "To",
+
+  "error.invalidDate": "Invalid date: %1",
+  "error.writeBlocked": "Read-only: the file will not be overwritten.",
+  "error.readFailed": "Read failed: %1",
+  "error.saveFailed": "Save failed: %1",
+  "error.invalidData": "Invalid data.",
+  "error.openFailed": "Open failed: %1",
+  "error.processFailed": "Process failed: %1",
+  "error.notLoaded": "Data is not loaded yet.",
+
+  "nav.overview": "Overview",
+  "nav.newEntry": "New Entry",
+  "nav.export": "Export",
+  "export.pageTitle": "PDF export",
+
+  "panel.config": "Open configuration",
+  "panel.serviceUnavailable": "The ePortfolio service is not available.",
+  "panel.serviceError": "The ePortfolio service could not be loaded.",
+
+  "header.profile": "Edit profile",
+  "header.schedule": "Schedule",
+  "header.settings": "Settings",
+
+  "overview.profile": "Profile",
+  "overview.editProfile": "Edit profile",
+  "overview.manageSchedule": "Manage schedule",
+  "overview.today": "Today's lessons",
+  "overview.week": "This week",
+  "overview.weeklyStats": "Weekly stats",
+  "overview.studentProfile": "Student profile",
+  "overview.due": "Lessons due",
+  "overview.dueHint": "Not yet entered",
+  "overview.dueLabel": "due",
+  "overview.dueCount": "%1 due",
+  "overview.openCount": "%1 open",
+  "overview.lessonOne": "1 lesson",
+  "overview.lessonMany": "%1 lessons",
+  "overview.noDue": "No lessons due.",
+  "overview.noDueHint": "All due lessons have been entered.",
+  "overview.profileEmpty": "No profile details available.",
+  "overview.noLessons": "No lessons are stored for today.",
+  "overview.noLessonsHint": "Add a lesson in the New Entry tab.",
+  "overview.weekEmpty": "No stored lessons in this week yet.",
+  "overview.status": "Status",
+
+  "stats.open": "Open",
+  "stats.completed": "Completed",
+  "stats.cancelled": "Cancelled",
+  "stats.weekOpen": "Open (week)",
+  "stats.weekCompleted": "Completed (week)",
+  "stats.weekCancelled": "Cancelled (week)",
+
+  "lesson.editTitle": "Edit lesson",
+  "lesson.subject": "Subject / activity",
+  "lesson.startTime": "Start",
+  "lesson.duration": "Duration (min.)",
+  "lesson.title": "Topic",
+  "lesson.note": "Note",
+  "lesson.status": "Status",
+  "lesson.cancellationReason": "Cancellation reason",
+  "lesson.cancellationReason.placeholder": "Why was the lesson cancelled?",
+  "lesson.eventDetails": "Event details",
+  "lesson.eventDetails.placeholder": "What is planned?",
+  "lesson.save": "Save lesson",
+  "lesson.saved": "Lesson saved.",
+  "lesson.statusChanged": "Status updated.",
+  "lesson.notFound": "Lesson not found: %1",
+  "lesson.reasonRequired": "Please provide a cancellation reason.",
+
+  "profile.editTitle": "Edit profile",
+  "profile.saved": "Profile saved.",
+  "profile.saveFailed": "Profile could not be saved: %1",
+
+  "schedule.manageTitle": "Schedule",
+  "schedule.addTitle": "Add lesson to schedule",
+  "schedule.editTitle": "Edit schedule entry",
+  "schedule.save": "Save schedule",
+  "schedule.saved": "Schedule saved.",
+  "schedule.saveFailed": "Schedule could not be saved: %1",
+  "schedule.error.notFound": "Schedule entry was not found.",
+  "schedule.removed": "Schedule entry removed.",
+  "schedule.selectDate": "Select a date in the calendar.",
+  "schedule.noEntries": "No recurring lessons on this day.",
+  "schedule.recurrence": "Recurrence",
+  "schedule.cycleWeeks": "Cycle length (weeks)",
+  "schedule.add": "Add",
+  "schedule.update": "Update",
+  "schedule.error.subject": "Please provide a subject.",
+  "schedule.error.time": "Please provide a valid time (HH:MM).",
+  "schedule.error.duration": "Please provide a positive duration.",
+  "schedule.error.recurrence": "Please choose a recurrence.",
+  "schedule.error.cycleWeeks": "The cycle length must be at least 2 weeks.",
+
+  "entry.newTitle": "New Entry",
+  "entry.newSubtitle": "Record a single appointment or create a recurring lesson.",
+  "entry.form.date": "Date (YYYY-MM-DD)",
+  "entry.form.date.placeholder": "YYYY-MM-DD",
+  "entry.form.subject": "Subject / activity",
+  "entry.form.subject.placeholder": "e.g. Mathematics",
+  "entry.form.startTime": "Start (HH:MM)",
+  "entry.form.startTime.placeholder": "HH:MM",
+  "entry.form.duration": "Duration (min.)",
+  "entry.form.duration.placeholder": "45",
+  "entry.form.title": "Topic / title",
+  "entry.form.title.placeholder": "What is it about?",
+  "entry.form.notes": "Notes",
+  "entry.form.notes.placeholder": "Observations, tasks, or journal content",
+  "entry.form.status": "Status",
+  "entry.form.cancellationReason": "Cancellation reason",
+  "entry.form.eventDetails": "Event details",
+  "entry.form.kind": "Entry type",
+  "entry.form.single": "Single appointment",
+  "entry.form.singleHint": "Saved only on the selected date.",
+  "entry.form.recurring": "Recurring schedule",
+  "entry.form.recurringHint": "Also saved as a schedule entry.",
+  "entry.form.recurrence": "Recurrence",
+  "entry.form.recurrence.placeholder": "Choose recurrence",
+  "entry.form.cycleWeeks": "Cycle length (weeks)",
+  "entry.form.endDate": "End date (optional)",
+  "entry.form.saving": "Saving …",
+  "entry.form.saved": "Entry saved.",
+  "entry.form.save": "Save entry",
+  "entry.error.subject": "Please provide a subject or activity.",
+  "entry.error.time": "Please provide a valid time (HH:MM).",
+  "entry.error.duration": "Please provide a positive duration in minutes.",
+  "entry.error.status": "Please choose a valid status.",
+  "entry.error.cancellationReason": "Please provide a cancellation reason.",
+  "entry.error.recurrence": "Please choose a recurrence.",
+  "entry.error.cycleWeeks": "The cycle length must be at least 2 weeks.",
+  "entry.error.endDate": "The end date is invalid or before the start date.",
+  "entry.error.scheduleRollback": "The schedule entry could not be rolled back: %1",
+  "entry.error.saveTimeout": "Saving is taking unusually long. Please check the Quickshell log and try again.",
+
+  "history.listTitle": "Stored days",
+  "history.detailTitle": "View day",
+  "history.loadingDates": "Loading stored days …",
+  "history.noDates": "No stored days yet.",
+  "history.selectDate": "Select a day from the list.",
+  "history.lessons": "Lessons",
+  "history.journal": "Journal",
+  "history.noJournal": "No journal content available.",
+  "history.readOnly": "Read-only. Unlock the day to make changes.",
+  "history.editMode": "Edit mode active.",
+  "history.unlock": "Unlock editing",
+  "history.lock": "Lock editing",
+  "history.dirty": "Unsaved changes.",
+  "history.save": "Save day",
+  "history.saving": "Saving …",
+  "history.saveFirst": "Save or discard the current changes first.",
+  "history.discardWarning": "Unsaved changes will be lost if you leave this day.",
+  "history.discard": "Discard changes",
+  "history.stay": "Keep editing",
+  "history.date": "Date",
+  "history.entries": "%1 lessons",
+
+  "export.scope": "Scope",
+  "export.scope.currentDay": "Current day",
+  "export.scope.range": "Date range",
+  "export.scope.all": "All entries",
+  "export.subjectFilter": "Subject filter (optional)",
+  "export.subjectFilter.placeholder": "All subjects",
+  "export.dateFrom": "From (YYYY-MM-DD)",
+  "export.dateTo": "To (YYYY-MM-DD)",
+  "export.start": "Export PDF",
+  "export.progress": "Export in progress …",
+  "export.savedTo": "PDF saved: %1",
+  "export.errorRange": "Please provide a valid range (From ≤ To).",
+  "export.errorFrom": "Please provide a valid start date.",
+  "export.errorTo": "Please provide a valid end date."
 };
 
 var _messages = { de: _de, en: _en };
 
+function hasOwn(object, key) {
+  return Object.prototype.hasOwnProperty.call(object, key)
+}
+
+// Priority: requested language -> English -> the key itself.
 function t(lang, key) {
-  var msgs = _messages[lang] || _messages["en"];
-  return msgs[key] || key;
+  var requested = String(lang || "")
+  var primary = _messages[requested]
+  if (primary && hasOwn(primary, key)) return primary[key]
+  if (hasOwn(_en, key)) return _en[key]
+  return key
 }
 
 function tf(lang, key, args) {
@@ -413,20 +955,58 @@ function tf(lang, key, args) {
   return msg
 }
 
+// Explicit "de"/"en" overrides win. Unsupported explicit values are ignored.
+// Unsupported system locales fall back to English (not German).
 function resolveLanguage(systemLocale, settingsLanguage) {
-  if (settingsLanguage && settingsLanguage.length >= 2)
-    return settingsLanguage;
+  var override = String(settingsLanguage == null ? "" : settingsLanguage).toLowerCase()
+  if (override === "de" || override === "en") return override
 
-  var short = String(systemLocale || "").slice(0, 2).toLowerCase();
-  if (short === "de" || short === "en") return short;
-  return "de";
+  var short = String(systemLocale == null ? "" : systemLocale).slice(0, 2).toLowerCase()
+  if (short === "de" || short === "en") return short
+  return "en"
 }
 
 function localeName(lang) {
-  if (lang === "de") return "de_DE";
-  return "en_US";
+  if (lang === "de") return "de_DE"
+  return "en_US"
 }
 
 function dayLabel(lang, dayKey) {
   return t(lang, "days." + dayKey)
+}
+
+function monthName(lang, monthIndex) {
+  var index = parseInt(monthIndex, 10)
+  if (!isFinite(index) || index < 0 || index > 11) return ""
+  return t(lang, "calendar.months." + index)
+}
+
+function parseDateKey(dateKey) {
+  var parts = String(dateKey == null ? "" : dateKey).split("-")
+  if (parts.length !== 3) return null
+  var year = parseInt(parts[0], 10)
+  var month = parseInt(parts[1], 10)
+  var day = parseInt(parts[2], 10)
+  if (!isFinite(year) || !isFinite(month) || !isFinite(day)) return null
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null
+  return { year: year, month: month, day: day }
+}
+
+function formatDate(lang, dateKey) {
+  var parsed = parseDateKey(dateKey)
+  if (!parsed) return String(dateKey == null ? "" : dateKey)
+  var month = monthName(lang, parsed.month - 1)
+  if (lang === "de") return parsed.day + ". " + month + " " + parsed.year
+  return month + " " + parsed.day + ", " + parsed.year
+}
+
+function formatMonthYear(lang, year, monthIndex) {
+  var month = monthName(lang, monthIndex)
+  return month === "" ? String(year) : month + " " + String(year)
+}
+
+function weekdayShort(lang, dayIndex) {
+  var index = parseInt(dayIndex, 10)
+  if (!isFinite(index) || index < 0 || index > 6) return ""
+  return t(lang, "calendar.weekdays.short." + index)
 }

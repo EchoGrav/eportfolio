@@ -2,8 +2,6 @@
 // Each lesson can have an associated journal entry with detailed fields.
 // Pure functions: no imports, no side effects.
 
-.pragma library
-
 var CURRENT_VERSION = 1
 
 function defaults() {
@@ -22,24 +20,61 @@ function defaultsForDate(dateKey) {
 }
 
 function migrate(data) {
-  if (!data || typeof data !== "object") return defaults()
+  var report = migrateReport(data)
+  return report === null ? null : report.value
+}
+
+// Same as migrate() but reports records/content that normalize() had to drop.
+// A lossy read must make the file read-only so the next save cannot persist the
+// shortened version over the original data.
+function migrateReport(data) {
+  if (!data || typeof data !== "object") {
+    return { value: defaults(), droppedEntries: 0, droppedContentFields: 0 }
+  }
   var v = Number(data.schemaVersion) || 0
   if (v > CURRENT_VERSION) return null
-  return normalize(data)
+  return normalizeReport(data)
 }
 
 function normalize(raw) {
+  return normalizeReport(raw).value
+}
+
+function normalizeReport(raw) {
   var d = raw && typeof raw === "object" ? raw : {}
   var list = Array.isArray(d.entries) ? d.entries : []
   var entries = []
+  var droppedEntries = 0
+  var droppedContentFields = 0
   for (var i = 0; i < list.length; i++) {
-    var e = normalizeEntry(list[i])
-    if (e) entries.push(e)
+    var candidate = list[i]
+    var e = normalizeEntry(candidate)
+    if (!e) {
+      droppedEntries++
+      continue
+    }
+    if (candidate && candidate.content && typeof candidate.content === "object") {
+      for (var key in candidate.content) {
+        if (Object.prototype.hasOwnProperty.call(e.content, key)) continue
+        if (String(candidate.content[key] == null ? "" : candidate.content[key]).trim() !== "") {
+          droppedContentFields++
+        }
+      }
+    } else if (candidate && candidate.content !== undefined
+        && candidate.content !== null
+        && String(candidate.content).trim() !== "") {
+      droppedContentFields++
+    }
+    entries.push(e)
   }
   return {
-    schemaVersion: CURRENT_VERSION,
-    date: String(d.date || ""),
-    entries: entries
+    value: {
+      schemaVersion: CURRENT_VERSION,
+      date: String(d.date || ""),
+      entries: entries
+    },
+    droppedEntries: droppedEntries,
+    droppedContentFields: droppedContentFields
   }
 }
 
@@ -133,9 +168,9 @@ function isComplete(entry) {
 function hasContent(entry) {
   if (!entry || !entry.content) return false
   var c = entry.content
-  var keys = ["theme", "summary", "whatWasDone", "whatLearned", "personalReflection"]
-  for (var i = 0; i < keys.length; i++) {
-    if (String(c[keys[i]] || "").trim() !== "") return true
+  var keys = emptyContent()
+  for (var key in keys) {
+    if (String(c[key] || "").trim() !== "") return true
   }
   return false
 }

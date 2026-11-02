@@ -15,13 +15,27 @@ function defaults() {
 }
 
 function migrate(data) {
-  if (!data || typeof data !== "object") return defaults()
+  var report = migrateReport(data)
+  return report === null ? null : report.value
+}
+
+// Same as migrate() but reports entries that normalization had to drop. The
+// Service uses this to protect a partially invalid schedule file from being
+// overwritten with the shortened in-memory version.
+function migrateReport(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return { value: defaults(), droppedEntries: 0 }
+  }
   var v = Number(data.schemaVersion) || 0
   if (v > CURRENT_VERSION) return null
+  var before = Array.isArray(data.entries) ? data.entries.length : 0
   if (v < 2 && v >= 1) {
     data = migrateV1toV2(data)
   }
-  return normalize(data)
+  var afterMigration = Array.isArray(data.entries) ? data.entries.length : 0
+  var report = normalizeReport(data)
+  if (before > afterMigration) report.droppedEntries += before - afterMigration
+  return report
 }
 
 function migrateV1toV2(data) {
@@ -35,7 +49,7 @@ function migrateV1toV2(data) {
       subject: String(e.subject || ""),
       day: String(e.day || ""),
       startTime: String(e.startTime || ""),
-      durationMinutes: Number(e.durationMinutes) || 45,
+      durationMinutes: e.durationMinutes === undefined ? 45 : e.durationMinutes,
       enabled: e.enabled !== false,
       pattern: { type: "weekly" }
     })
@@ -44,16 +58,38 @@ function migrateV1toV2(data) {
 }
 
 function normalize(raw) {
-  var d = raw && typeof raw === "object" ? raw : {}
+  return normalizeReport(raw).value
+}
+
+function normalizeReport(raw) {
+  var d = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}
   var list = Array.isArray(d.entries) ? d.entries : []
   var entries = []
+  var droppedEntries = 0
+  var seenIds = {}
   for (var i = 0; i < list.length; i++) {
     var e = normalizeEntry(list[i])
-    if (e) entries.push(e)
+    if (!e) {
+      droppedEntries++
+      continue
+    }
+    // Duplicate ids would break scheduleId-based day materialization. Reassign
+    // deterministically (base id + "-2", "-3", ...) instead of dropping data.
+    if (seenIds[e.id]) {
+      var base = e.id
+      var suffix = 2
+      while (seenIds[base + "-" + suffix]) suffix++
+      e.id = base + "-" + suffix
+    }
+    seenIds[e.id] = true
+    entries.push(e)
   }
   return {
-    schemaVersion: CURRENT_VERSION,
-    entries: entries
+    value: {
+      schemaVersion: CURRENT_VERSION,
+      entries: entries
+    },
+    droppedEntries: droppedEntries
   }
 }
 
@@ -63,57 +99,109 @@ function generateId() {
   return "sch-" + t.toString(36) + "-" + r.toString(36)
 }
 
+// Accepts H:MM and HH:MM; returns canonical HH:MM or null.
+function normalizeTime(value) {
+  var s = String(value == null ? "" : value).trim()
+  var m = /^(\d{1,2}):(\d{2})$/.exec(s)
+  if (!m) return null
+  var h = parseInt(m[1], 10)
+  var min = parseInt(m[2], 10)
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null
+  return (h < 10 ? "0" : "") + h + ":" + (min < 10 ? "0" : "") + min
+}
+
+function isValidTime(value) {
+  return normalizeTime(value) !== null
+}
+
+function normalizeDuration(value, fallback) {
+  if (value === undefined || value === null || value === "") {
+    return fallback === undefined ? null : fallback
+  }
+  var n = Number(value)
+  if (!isFinite(n) || n <= 0) return null
+  return Math.max(1, Math.round(n))
+}
+
+function isValidDuration(value) {
+  return normalizeDuration(value, null) !== null
+}
+
+function isValidDateKey(key) {
+  var s = String(key == null ? "" : key)
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
+  if (!m) return false
+  var year = parseInt(m[1], 10)
+  var month = parseInt(m[2], 10)
+  var day = parseInt(m[3], 10)
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false
+  var d = new Date(year, month - 1, day)
+  return d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day
+}
+
 function normalizePattern(raw) {
   if (!raw || typeof raw !== "object") return { type: "weekly" }
   var t = String(raw.type || "weekly")
   if (t !== "weekly" && t !== "biweekly" && t !== "cycle") t = "weekly"
   var p = { type: t }
-  if (raw.startDate) p.startDate = String(raw.startDate)
-  if (raw.endDate) p.endDate = String(raw.endDate)
+  if (isValidDateKey(raw.startDate)) p.startDate = String(raw.startDate)
+  if (isValidDateKey(raw.endDate)) p.endDate = String(raw.endDate)
   if (t === "cycle") {
-    p.cycleWeeks = Math.max(2, Number(raw.cycleWeeks) || 2)
+    var weeks = Math.floor(Number(raw.cycleWeeks))
+    p.cycleWeeks = isFinite(weeks) && weeks >= 2 ? weeks : 2
+    var pat = []
     if (Array.isArray(raw.cyclePattern)) {
-      var pat = []
       for (var i = 0; i < p.cycleWeeks; i++) {
         pat.push(raw.cyclePattern[i] === true)
       }
-      while (pat.length < p.cycleWeeks) pat.push(false)
-      p.cyclePattern = pat
     } else {
-      p.cyclePattern = []
       for (var j = 0; j < p.cycleWeeks; j++) pat.push(j === 0)
-      p.cyclePattern = pat
     }
+    while (pat.length < p.cycleWeeks) pat.push(false)
+    if (pat.length > p.cycleWeeks) pat = pat.slice(0, p.cycleWeeks)
+    p.cyclePattern = pat
   }
   return p
 }
 
 function createEntry(subject, day, startTime, durationMinutes, pattern) {
+  var normalizedDay = String(day == null ? "" : day).toLowerCase()
+  if (DAY_INDEX[normalizedDay] === undefined) return null
+  var normalizedSubject = String(subject == null ? "" : subject).trim()
+  if (normalizedSubject === "") return null
+  var time = normalizeTime(startTime)
+  if (time === null) return null
+  var duration = normalizeDuration(durationMinutes, 45)
+  if (duration === null) return null
   return {
     id: generateId(),
-    subject: String(subject || ""),
-    day: String(day || ""),
-    startTime: String(startTime || ""),
-    durationMinutes: Number(durationMinutes) || 45,
+    subject: normalizedSubject,
+    day: normalizedDay,
+    startTime: time,
+    durationMinutes: duration,
     enabled: true,
     pattern: normalizePattern(pattern)
   }
 }
 
 function normalizeEntry(raw) {
-  if (!raw || typeof raw !== "object") return null
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
   var id = String(raw.id || "")
   if (!id) return null
   var day = String(raw.day || "").toLowerCase()
   if (DAY_INDEX[day] === undefined) return null
-  var time = String(raw.startTime || "")
-  if (!/^\d{1,2}:\d{2}$/.test(time)) return null
+  var subject = String(raw.subject == null ? "" : raw.subject).trim()
+  if (subject === "") return null
+  var time = normalizeTime(raw.startTime)
+  if (time === null) return null
+  var duration = normalizeDuration(raw.durationMinutes, 45)
+  if (duration === null) return null
   return {
     id: id,
-    subject: String(raw.subject || ""),
+    subject: subject,
     day: day,
     startTime: time,
-    durationMinutes: Number(raw.durationMinutes) || 45,
+    durationMinutes: duration,
     enabled: raw.enabled !== false,
     pattern: normalizePattern(raw.pattern)
   }
@@ -121,7 +209,8 @@ function normalizeEntry(raw) {
 
 function addEntry(schedule, subject, day, startTime, durationMinutes, pattern) {
   var next = normalize(schedule)
-  next.entries.push(createEntry(subject, day, startTime, durationMinutes, pattern))
+  var entry = createEntry(subject, day, startTime, durationMinutes, pattern)
+  if (entry) next.entries.push(entry)
   return next
 }
 
@@ -133,22 +222,22 @@ function removeEntry(schedule, entryId) {
 
 function updateEntry(schedule, entryId, changes) {
   var next = normalize(schedule)
+  var patch = changes && typeof changes === "object" ? changes : {}
   for (var i = 0; i < next.entries.length; i++) {
-    if (next.entries[i].id === entryId) {
-      var updated = {}
-      for (var k in next.entries[i]) updated[k] = next.entries[i][k]
-      for (var c in changes) updated[c] = changes[c]
-      var normalized = normalizeEntry(updated)
-      if (normalized) next.entries[i] = normalized
-      break
-    }
+    if (next.entries[i].id !== entryId) continue
+    var updated = {}
+    for (var k in next.entries[i]) updated[k] = next.entries[i][k]
+    for (var c in patch) updated[c] = patch[c]
+    var normalized = normalizeEntry(updated)
+    if (normalized) next.entries[i] = normalized
+    break
   }
   return next
 }
 
 function dateKeyToDate(dateKey) {
+  if (!isValidDateKey(dateKey)) return null
   var parts = String(dateKey).split("-")
-  if (parts.length !== 3) return null
   return new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10))
 }
 
@@ -233,14 +322,18 @@ function entriesForDay(schedule, dayOfWeek) {
   return result
 }
 
-function lessonsForDate(schedule, dateKey) {
+function lessonsForDate(schedule, dateKey, includeDisabled) {
   var d = dateKeyToDate(dateKey)
   if (!d) return []
   var s = normalize(schedule)
+  var dateDay = dayNameFromDate(d)
   var result = []
   for (var i = 0; i < s.entries.length; i++) {
-    if (isEntryActiveOnDate(s.entries[i], d)) {
-      result.push(s.entries[i])
+    var entry = s.entries[i]
+    var disabledForDay = includeDisabled && !entry.enabled
+      && String(entry.day || "").toLowerCase() === dateDay
+    if (isEntryActiveOnDate(entry, d) || disabledForDay) {
+      result.push(entry)
     }
   }
   result.sort(function(a, b) { return a.startTime.localeCompare(b.startTime) })
@@ -287,20 +380,37 @@ function pendingLessons(schedule, date) {
   return pending
 }
 
+function calendarCell(year, month, day, inMonth) {
+  var date = new Date(year, month, day)
+  return { day: day, dateKey: dateToDateKey(date), inMonth: inMonth }
+}
+
 function calendarDays(year, month) {
+  year = parseInt(year, 10)
+  month = parseInt(month, 10)
+  if (isNaN(year) || isNaN(month) || month < 0 || month > 11) return []
   var first = new Date(year, month, 1)
-  var last = new Date(year, month + 1, 0)
-  var startDay = first.getDay()
   var map = [6, 0, 1, 2, 3, 4, 5]
-  var offset = map[startDay]
+  var offset = map[first.getDay()]
   var days = []
-  for (var i = 0; i < offset; i++) {
-    days.push({ day: 0, dateKey: "" })
+
+  var prevMonth = month === 0 ? 11 : month - 1
+  var prevYear = month === 0 ? year - 1 : year
+  var prevLast = new Date(prevYear, prevMonth + 1, 0).getDate()
+  for (var i = offset; i > 0; i--) {
+    days.push(calendarCell(prevYear, prevMonth, prevLast - i + 1, false))
   }
-  for (var d = 1; d <= last.getDate(); d++) {
-    var dd = String(d).padStart(2, "0")
-    var mm = String(month + 1).padStart(2, "0")
-    days.push({ day: d, dateKey: year + "-" + mm + "-" + dd })
+
+  var last = new Date(year, month + 1, 0).getDate()
+  for (var d = 1; d <= last; d++) {
+    days.push(calendarCell(year, month, d, true))
+  }
+
+  var nextMonth = month === 11 ? 0 : month + 1
+  var nextYear = month === 11 ? year + 1 : year
+  var trailing = (7 - (days.length % 7)) % 7
+  for (var n = 1; n <= trailing; n++) {
+    days.push(calendarCell(nextYear, nextMonth, n, false))
   }
   return days
 }

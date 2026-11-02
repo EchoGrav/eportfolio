@@ -1,34 +1,55 @@
 // model/Subjects.js — subject management.
 // Pure functions: no imports, no side effects.
 
+var CURRENT_VERSION = 1;
+
 function defaults() {
   return {
-    schemaVersion: 1,
+    schemaVersion: CURRENT_VERSION,
     subjects: []
   };
 }
 
-function migrate(parsed) {
-  if (!parsed || typeof parsed !== "object") return defaults();
+function migrate(data) {
+  var report = migrateReport(data);
+  return report === null ? null : report.value;
+}
+
+function migrateReport(parsed) {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { value: defaults(), droppedSubjects: 0 };
+  }
+  var version = Number(parsed.schemaVersion) || 0;
+  if (version > CURRENT_VERSION) return null;
   var subs = Array.isArray(parsed.subjects) ? parsed.subjects : [];
+  var subjects = [];
+  var droppedSubjects = 0;
+  for (var i = 0; i < subs.length; i++) {
+    var s = subs[i];
+    if (!s || typeof s !== "object" || Array.isArray(s)) {
+      droppedSubjects++;
+      continue;
+    }
+    var subject = {
+      id: String(s.id || ""),
+      name: String(s.name || ""),
+      color: String(s.color || "")
+    };
+    if (subject.id === "" || subject.name === "") {
+      droppedSubjects++;
+      continue;
+    }
+    subjects.push(subject);
+  }
   return {
-    schemaVersion: parsed.schemaVersion || 1,
-    subjects: subs.map(function(s) {
-      return {
-        id: String(s.id || ""),
-        name: String(s.name || ""),
-        color: String(s.color || "")
-      };
-    })
+    value: { schemaVersion: CURRENT_VERSION, subjects: subjects },
+    droppedSubjects: droppedSubjects
   };
 }
 
 function normalize(data) {
-  var d = migrate(data);
-  d.subjects = d.subjects.filter(function(s) {
-    return s.id !== "" && s.name !== "";
-  });
-  return d;
+  var migrated = migrate(data);
+  return migrated || defaults();
 }
 
 function add(subjects, subject) {

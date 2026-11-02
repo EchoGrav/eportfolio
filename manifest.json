@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.echograv.eportfolio",
   "name": "ePortfolio",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "author": "EchoGrav",
   "license": "MIT",
   "description": "Generic ePortfolio / lesson journal for school: document learning situations across any subject, keep entries organized per date and subject, and export them as a clean PDF report.",
