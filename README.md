@@ -1,143 +1,139 @@
-# ePortfolio / Lernjournal
+# ePortfolio (minimal)
 
-A generic ePortfolio and learning journal plugin for [Omarchy](https://omarchy.org). Document learning situations across any school subject, keep entries organized per date and subject, and export them as a clean PDF report.
+A deliberately small Omarchy/Quickshell plugin:
 
-## Features
+- create a dated Markdown entry and open it in `omawrite`
+- edit the cover data in a plain JSON settings file
+- export all dated entries as a PDF built on the bundled two-page template
 
-- **Bar widget** with live badge showing pending entries
-- **Dashboard** with profile, statistics, and today's lessons
-- **Journal editor** with quick mode (5 fields) and full mode (25+ fields)
-- **History view** with date-based navigation and past entry review
-- **Schedule manager** for recurring weekly, biweekly, and cycle-based lessons
-- **Calendar view** with monthly navigation and day selection
-- **Reminders** with configurable offset, interval, and max count
-- **PDF export** via headless Chromium (cover page, structured entries)
-- **German/English** bilingual UI (follows system locale)
-- **Subject-neutral** — works for NaWi, Math, History, or any subject
-- **Local-only** — no cloud, no telemetry, no network requests
+Everything else from the earlier lesson-journal prototype (schedule, reminders,
+attachments, reflection, history, tabs) has been removed.
 
-## Installation
+## Requirements
 
-Copy or clone this plugin into your Omarchy plugins directory:
+- Omarchy with Quickshell
+- `omawrite` in `PATH` for opening entries
+- `xdg-open` for the settings editor
+- `python3` with the packages in `scripts/requirements.txt` for PDF export
+
+Install the export dependencies:
 
 ```bash
-cp -r omarchy-eportfolio ~/.config/omarchy/plugins/io.github.echograv.eportfolio
+python3 -m pip install --user -r scripts/requirements.txt
 ```
 
-Then reload Omarchy plugins (e.g. from the command palette or by restarting the shell).
+## Usage
 
-## Configuration
+### New entry
 
-### Profile
+Open the bar widget and pick day, month and year. The default is today.
+Click **Create & open**. The plugin:
 
-Set your name, school, and class in **Settings > Profile**. This data appears on the PDF cover page.
+1. creates `~/.local/state/eportfolio/YYYY-MM-DD.md` if needed,
+2. opens it with `omawrite`,
+3. closes the panel.
 
-### Schedule
+Existing files are opened without truncation.
 
-Add recurring lessons in **Schedule** view. Each entry has:
+### Settings
 
-| Field | Description |
-|-------|-------------|
-| Day | Monday–Sunday |
-| Time | Start time (HH:MM) |
-| Subject | Any subject name |
-| Duration | Lesson length in minutes (default: 45) |
-| Pattern | Weekly, biweekly, or cycle-based recurrence |
+Click the gear icon. The default editor opens `conf/settings.json` in the
+plugin directory. The file contains:
 
-#### Pattern Types
-
-- **Weekly**: Every week on the same day
-- **Biweekly**: Every 2 weeks (alternating)
-- **Cycle**: Custom multi-week cycle (e.g., 3-week rotation)
-
-The schedule determines which lessons appear on the dashboard each day.
-
-### Reminders
-
-Configure in **Settings > Reminders**:
-
-| Setting | Default | Description |
-|---------|---------|-------------|
-| Enable | off | Turn reminders on |
-| Offset | 10 min | Minutes after lesson ends before first reminder |
-| Interval | 15 min | Minutes between repeated reminders |
-| Max count | 5 | Maximum reminders per lesson |
-
-Reminders use Omarchy's notification system and stop when an entry is completed.
-
-### Subjects
-
-Subjects are free-form strings — no predefined list. Type any subject name when creating schedule entries or journal entries.
-
-## Journal Entry Fields
-
-### Quick Mode
-
-- Theme
-- What was done?
-- Summary
-- What did I learn?
-- Personal reflection
-
-### Full Mode (adds)
-
-- Results: individual work, group work, class test
-- Learning progress: what was new, skills applied/improved, open questions
-- Work behavior: participation, concentration, time management, what went well/difficult
-- Social behavior: collaboration, what worked/didn't, lessons learned
-- Personal reflection
-
-## History
-
-Browse past entries by date. Click any date to see its lessons and open individual entries for editing. Entries marked as "completed" are final; "draft" entries remain editable.
-
-## PDF Export
-
-Export generates a professional PDF with:
-
-- **Cover page** with name, class, school, year
-- **All journal entries** grouped by date
-- Structured sections for each entry field
-
-Requires `chromium` in PATH for headless PDF generation. If chromium is not available, an error message is shown.
-
-Export is triggered from **Settings > Export**.
-
-## Data Storage
-
-All data is stored locally:
-
+```json
+{
+  "schemaVersion": 1,
+  "cover": {
+    "name": "",
+    "school": "",
+    "year": "",
+    "class": "",
+    "subject": ""
+  },
+  "destination": "~/Documents/"
+}
 ```
+
+`cover.name`, `cover.year`, `cover.class` and `cover.subject` are drawn on the
+PDF cover. `school` is reserved for a later layout change. `destination` is
+expanded with `~`; if it is missing or not writable, the exporter falls back to
+`~/Documents/`.
+
+### PDF export
+
+Click the export icon. The exporter reads all `YYYY-MM-DD.md` files from
+`~/.local/state/eportfolio/`, sorts them by filename and writes:
+
+```text
+<destination>/ePortfolio-YYYY-MM-DD.pdf
+```
+
+The cover uses template page 1. The subject is centred below the template
+title; name, year and class are separate lines in the lower-left area. All PDF
+text uses `#a2792a`. The cover uses Barlow Condensed; entries and dates use
+Outfit. Dates are rendered once per entry as `DD.MM.YYYY` in bold italic and
+the body is wrapped inside the fixed content box.
+
+The cover title is already part of the template, so the exporter only draws a
+fallback title when the template does not contain one.
+
+### Fonts
+
+Barlow Condensed (Regular/Bold) and Outfit (Regular/Bold) are bundled in the
+plugin's `fonts/` directory, including their OFL licenses. PDF export is fully
+offline and needs no font ZIP, download or manual extraction.
+
+As an optional override, the exporter still accepts Barlow/Outfit fonts from a
+ZIP in the plugin root or `fonts/`, from `~/Downloads`, or from system font
+directories. If no matching font is found, Helvetica is used as a fallback.
+
+All layout coordinates, sizes, colours and font weights live in `PDF_CONFIG` in
+`scripts/export_pdf.py`.
+
+## Data storage
+
+```text
 ~/.local/state/eportfolio/
-├── profile.json          # Student profile
-├── subjects.json         # Subject list
-├── schedule.json         # Weekly lesson schedule
-├── config.json           # Reminder settings
-├── days/
-│   └── YYYY-MM-DD.json   # Daily lesson entries
-└── journal/
-    └── YYYY-MM-DD.json   # Journal content per day
+├── YYYY-MM-DD.md
+└── ...
 ```
 
-## Dependencies
+Only Markdown files whose name is a valid ISO date are exported. Other files
+are ignored.
 
-- **Omarchy** shell with Quickshell
-- **chromium** (for PDF export only)
+## Testing
 
-## Deinstallation
+Container checks (unit, syntax, manifest/QML contracts, smart quotes, QML lint):
 
 ```bash
-rm -rf ~/.config/omarchy/plugins/io.github.echograv.eportfolio
+command bash tests/run-container-tests.sh
 ```
 
-Data in `~/.local/state/eportfolio/` is preserved after deinstallation.
+Host checks additionally run the Python PDF integration tests:
 
-## Known Limitations
+```bash
+command bash tests/run-host-tests.sh
+```
 
-- PDF export requires chromium installed and available in PATH
-- No calendar picker — history navigation is a simple date list
-- Schedule editing is delete-only from the settings UI (add via config files)
-- No drag-and-drop reordering of schedule entries
+The PDF tests use temporary directories and a temporary output path, so they do
+not touch the real portfolio. Manual checks still needed:
+
+- `omawrite` opens the selected date's file.
+- The settings icon opens `conf/settings.json` in the default editor.
+- A short, a multiline and a long entry export correctly (cover, date, text box,
+  continuation pages, UTF-8 characters).
+- Each entry appears once and the date appears exactly once on its first page.
+- An invalid `destination` falls back to `~/Documents/`.
+- Panel/bar layout and focus in a real Quickshell session.
+
+## Known limitations
+
+- The bundled Outfit ZIP has no italic file; the date is rendered with Outfit
+  Bold plus a synthetic skew.
+- The exporter uses the template's existing background and title; it does not
+  redraw the decorative bars.
+- `school` is stored but not yet placed on the cover.
+- PDF export still requires `python3` with ReportLab and pypdf installed.
 
 ## License
 
