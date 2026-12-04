@@ -1012,8 +1012,8 @@ def _default_template_path() -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Export the ePortfolio as PDF.")
-    parser.add_argument("--settings", required=True, help="Path to conf/settings.json")
-    parser.add_argument("--entries-dir", required=True, help="Directory containing YYYY-MM-DD.md files")
+    parser.add_argument("--settings", required=True, help="Path to the state settings.json")
+    parser.add_argument("--entries-dir", required=True, help="Directory containing entries/YYYY-MM-DD.md files")
     parser.add_argument("--media-dir", default="", help="Directory containing media/YYYY-MM-DD folders")
     parser.add_argument("--template", default=str(_default_template_path()), help="Path to the PDF template")
     parser.add_argument("--output", default="", help="Optional explicit output PDF path")

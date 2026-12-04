@@ -26,6 +26,7 @@ Item {
   }
   readonly property string defaultSettingsPath: pluginDir + "/conf/settings.json"
   readonly property string settingsPath: stateDir + "/settings.json"
+  readonly property string entriesDir: stateDir + "/entries"
   readonly property string mediaDir: stateDir + "/media"
   readonly property string templatePath: pluginDir + "/ePortfolioTemplate.pdf"
   readonly property string exportScriptPath: pluginDir + "/scripts/export_pdf.py"
@@ -136,7 +137,7 @@ Item {
 
     root.openingEntry = true
     root.lastError = ""
-    root._entryPath = root.stateDir + "/" + String(dateKey) + ".md"
+    root._entryPath = root.entriesDir + "/" + String(dateKey) + ".md"
     root._entryCallback = callback
     touchEntryProcess.command = ["touch", root._entryPath]
     touchEntryProcess.running = true
@@ -241,18 +242,34 @@ Item {
 
   Process {
     id: mkdirProcess
-    command: ["mkdir", "-p", root.stateDir, root.mediaDir, root.pluginDir + "/conf"]
+    command: ["mkdir", "-p", root.stateDir, root.entriesDir, root.mediaDir, root.pluginDir + "/conf"]
     running: true
     onExited: function(exitCode) {
-      root.initializing = false
       if (exitCode === 0) {
-        root.ready = true
-        root.lastError = ""
-        Qt.callLater(function() { settingsFile.reload() })
+        stateMigrationProcess.running = true
       } else {
+        root.initializing = false
         root.ready = false
         root.lastError = "The data directory could not be created"
       }
+    }
+  }
+
+  Process {
+    id: stateMigrationProcess
+    running: false
+    command: [
+      "sh", "-c",
+      'if command -v python3 >/dev/null 2>&1; then python3 "$1" --state-dir "$2"; fi',
+      "eportfolio-migrate",
+      root.pluginDir + "/scripts/migrate_state.py",
+      root.stateDir
+    ]
+    onExited: function(exitCode) {
+      root.initializing = false
+      root.ready = true
+      root.lastError = ""
+      Qt.callLater(function() { settingsFile.reload() })
     }
   }
 
@@ -379,7 +396,7 @@ Item {
         "python3",
         root.exportScriptPath,
         "--settings", root.settingsPath,
-        "--entries-dir", root.stateDir,
+        "--entries-dir", root.entriesDir,
         "--media-dir", root.mediaDir,
         "--template", root.templatePath
       ]

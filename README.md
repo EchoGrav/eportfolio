@@ -26,7 +26,7 @@ python3 -m pip install --user -r scripts/requirements.txt
 
 Open the bar widget. The `New / Add` tab keeps the day, month and year fields
 (default: today). `Create & open` creates
-`~/.local/state/eportfolio/YYYY-MM-DD.md` if needed and opens it with
+`~/.local/state/eportfolio/entries/YYYY-MM-DD.md` if needed and opens it with
 `omawrite`. Existing files are opened without truncation.
 
 `Add media` opens the Qt file chooser with multi-selection. Selected files are
@@ -55,8 +55,8 @@ Fields:
 `{date}` is replaced with the export day as `YYYY-MM-DD`. If no `.pdf` suffix is
 present, it is added.
 
-The exporter reads all `YYYY-MM-DD.md` files and all media folders from
-`~/.local/state/eportfolio/`. Dates are sorted ascending. For each date the
+The exporter reads all `entries/YYYY-MM-DD.md` files and all media folders
+from `~/.local/state/eportfolio/`. Dates are sorted ascending. For each date the
 text pages come first, then that date's media pages. Media from a date without
 a Markdown entry is still exported.
 
@@ -76,7 +76,8 @@ the full-width content box without crossing the gold decorations.
 
 ### Settings JSON
 
-The gear icon opens the user settings:
+The gear icon opens the user settings. These values are also the persisted
+state of the Export tab:
 
 ```json
 {
@@ -94,8 +95,10 @@ The gear icon opens the user settings:
 ```
 
 `conf/settings.json` in the plugin directory is only the default copied to the
-state directory on first use. `destination` is expanded with `~`; if it is
-missing or not writable, the exporter falls back to `~/Documents/`.
+state directory on first use. The `cover` object is not legacy profile data; it
+is where the Export tab stores its cover fields. `destination` is expanded
+with `~`; if it is missing or not writable, the exporter falls back to
+`~/Documents/`.
 
 ### Fonts
 
@@ -113,7 +116,8 @@ All layout coordinates, sizes, colours, boundaries and media settings live in
 ```text
 ~/.local/state/eportfolio/
 ├── settings.json
-├── YYYY-MM-DD.md
+├── entries/
+│   └── YYYY-MM-DD.md
 └── media/
     └── YYYY-MM-DD/
         ├── image.png
@@ -123,6 +127,15 @@ All layout coordinates, sizes, colours, boundaries and media settings live in
 Only Markdown files whose name is a valid ISO date are exported. Media folders
 whose name is not a valid ISO date are ignored.
 
+On startup the service moves root-level dated Markdown files into `entries/`
+and archives state from older plugin versions. Legacy `profile.json`,
+`schedule.json`, `config.json`, `subjects.json`, `export.html`, `days/`,
+`journal/` and `attachments/` are moved to
+`~/.local/state/eportfolio-legacy-<timestamp>/`. Cover values from
+`profile.json` are copied into empty `cover` fields in `settings.json` first.
+Legacy `days/` and `journal/` JSON is archived, not converted. Nothing is
+deleted automatically.
+
 ## Testing
 
 Container checks (unit, syntax, manifest/QML contracts, smart quotes, QML lint):
@@ -131,7 +144,7 @@ Container checks (unit, syntax, manifest/QML contracts, smart quotes, QML lint):
 bash tests/run-container-tests.sh
 ```
 
-Host checks additionally run the Python PDF integration tests:
+Host checks additionally run the Python PDF and state migration tests:
 
 ```bash
 bash tests/run-host-tests.sh
