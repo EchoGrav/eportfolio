@@ -1,12 +1,5 @@
 {
   "schemaVersion": 1,
-  "cover": {
-    "name": "",
-    "school": "",
-    "year": "",
-    "class": "",
-    "subject": ""
-  },
   "destination": "~/Documents/",
   "filename": "ePortfolio-{date}.pdf"
 }

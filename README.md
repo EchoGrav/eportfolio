@@ -82,23 +82,17 @@ state of the Export tab:
 ```json
 {
   "schemaVersion": 1,
-  "cover": {
-    "name": "",
-    "school": "",
-    "year": "",
-    "class": "",
-    "subject": ""
-  },
   "destination": "~/Documents/",
   "filename": "ePortfolio-{date}.pdf"
 }
 ```
 
 `conf/settings.json` in the plugin directory is only the default copied to the
-state directory on first use. The `cover` object is not legacy profile data; it
-is where the Export tab stores its cover fields. `destination` is expanded
-with `~`; if it is missing or not writable, the exporter falls back to
-`~/Documents/`.
+state directory on first use. Cover values from the Export tab are stored under
+`cover` only when at least one field is non-empty; empty cover fields are omitted
+so a fresh settings file stays minimal. The `cover` object is not legacy profile
+data. `destination` is expanded with `~`; if it is missing or not writable, the
+exporter falls back to `~/Documents/`.
 
 ### Fonts
 
