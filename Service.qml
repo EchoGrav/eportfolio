@@ -84,28 +84,6 @@ Item {
     }
   }
 
-  function _serializeSettings(values) {
-    var next = root._normalizeSettings(values)
-    var payload = {
-      schemaVersion: 1,
-      destination: next.destination,
-      filename: next.filename
-    }
-    var cover = {}
-    var keys = ["name", "school", "year", "class", "subject"]
-    var hasCover = false
-    for (var index = 0; index < keys.length; index++) {
-      var key = keys[index]
-      var value = String(next.cover[key] || "").trim()
-      if (value !== "") {
-        cover[key] = value
-        hasCover = true
-      }
-    }
-    if (hasCover) payload.cover = cover
-    return JSON.stringify(payload, null, 2) + "\n"
-  }
-
   function _applySettings(text) {
     var parsed = null
     var valid = true
@@ -120,7 +98,7 @@ Item {
       root.settingsRecoveryAttempted = false
       root.settingsFallbackApplied = false
       root.lastError = "Settings file was invalid; defaults restored"
-      if (root.ready) settingsFile.setText(root._serializeSettings(root.settings))
+      if (root.ready) settingsFile.setText(JSON.stringify(root.settings, null, 2) + "\n")
       return
     }
     root.settings = root._normalizeSettings(parsed)
@@ -134,7 +112,7 @@ Item {
     root.settingsFallbackApplied = true
     root.settings = root._normalizeSettings({})
     root.settingsReady = true
-    if (root.ready) settingsFile.setText(root._serializeSettings(root.settings))
+    if (root.ready) settingsFile.setText(JSON.stringify(root.settings, null, 2) + "\n")
   }
 
   function saveSettings(values) {
@@ -142,7 +120,7 @@ Item {
     var next = root._normalizeSettings(values)
     root.settings = next
     root.settingsReady = true
-    settingsFile.setText(root._serializeSettings(next))
+    settingsFile.setText(JSON.stringify(next, null, 2) + "\n")
     return true
   }
 

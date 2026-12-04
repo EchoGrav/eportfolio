@@ -71,41 +71,6 @@ def _write_json(path: Path, data) -> None:
     )
 
 
-def _settings_payload(settings: dict) -> dict:
-    cover = settings.get("cover")
-    payload = {"schemaVersion": settings.get("schemaVersion", 1)}
-    if isinstance(cover, dict):
-        cleaned = {}
-        for key in ("name", "school", "year", "class", "subject"):
-            value = str(cover.get(key, "") or "").strip()
-            if value:
-                cleaned[key] = value
-        if cleaned:
-            payload["cover"] = cleaned
-    payload["destination"] = settings.get(
-        "destination",
-        DEFAULT_SETTINGS["destination"],
-    )
-    payload["filename"] = settings.get("filename", DEFAULT_SETTINGS["filename"])
-    for key, value in settings.items():
-        if key not in payload and key != "cover":
-            payload[key] = value
-    return payload
-
-
-def _clean_settings_file(settings_path: Path) -> bool:
-    if not settings_path.is_file():
-        return False
-    settings = _read_json(settings_path)
-    if not isinstance(settings, dict):
-        return False
-    payload = _settings_payload(settings)
-    if payload == settings:
-        return False
-    _write_json(settings_path, payload)
-    return True
-
-
 def _merge_profile(state_dir: Path, settings_path: Path) -> bool:
     profile_path = state_dir / "profile.json"
     if not profile_path.is_file():
@@ -147,7 +112,7 @@ def _merge_profile(state_dir: Path, settings_path: Path) -> bool:
             changed = True
 
     if changed or not existed:
-        _write_json(settings_path, _settings_payload(settings))
+        _write_json(settings_path, settings)
     return changed or not existed
 
 
@@ -179,7 +144,6 @@ def migrate(state_dir_value) -> dict:
         archive_dir.mkdir(parents=True, exist_ok=False)
 
     profile_merged = _merge_profile(state_dir, state_dir / "settings.json")
-    settings_cleaned = _clean_settings_file(state_dir / "settings.json")
 
     moved_entries = []
     archived_collisions = []
@@ -205,7 +169,6 @@ def migrate(state_dir_value) -> dict:
         "entries_collided": archived_collisions,
         "legacy_archived": archived_legacy,
         "profile_merged": profile_merged,
-        "settings_cleaned": settings_cleaned,
     }
 
 
