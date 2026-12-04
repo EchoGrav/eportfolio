@@ -1,19 +1,17 @@
-# ePortfolio (minimal)
+# ePortfolio
 
-A deliberately small Omarchy/Quickshell plugin:
+An Omarchy/Quickshell plugin for dated portfolio entries:
 
-- create a dated Markdown entry and open it in `omawrite`
-- edit the cover data in a plain JSON settings file
-- export all dated entries as a PDF built on the bundled two-page template
-
-Everything else from the earlier lesson-journal prototype (schedule, reminders,
-attachments, reflection, history, tabs) has been removed.
+- create or change a dated Markdown entry and open it in `omawrite`
+- attach images and PDFs to the selected date
+- edit cover details and the export file name in the Export tab
+- export all entries and media as a paginated PDF from the bundled template
 
 ## Requirements
 
-- Omarchy with Quickshell
+- Omarchy with Quickshell and Qt Quick Dialogs
 - `omawrite` in `PATH` for opening entries
-- `xdg-open` for the settings editor
+- `xdg-open` for opening the settings JSON
 - `python3` with the packages in `scripts/requirements.txt` for PDF export
 
 Install the export dependencies:
@@ -24,21 +22,61 @@ python3 -m pip install --user -r scripts/requirements.txt
 
 ## Usage
 
-### New entry
+### New / Add
 
-Open the bar widget and pick day, month and year. The default is today.
-Click **Create & open**. The plugin:
+Open the bar widget. The `New / Add` tab keeps the day, month and year fields
+(default: today). `Create & open` creates
+`~/.local/state/eportfolio/YYYY-MM-DD.md` if needed and opens it with
+`omawrite`. Existing files are opened without truncation.
 
-1. creates `~/.local/state/eportfolio/YYYY-MM-DD.md` if needed,
-2. opens it with `omawrite`,
-3. closes the panel.
+`Add media` opens the Qt file chooser with multi-selection. Selected files are
+copied to:
 
-Existing files are opened without truncation.
+```text
+~/.local/state/eportfolio/media/YYYY-MM-DD/
+```
 
-### Settings
+The date is the one selected when the chooser is opened. Original file names
+are kept. Images and PDFs are supported; other file types are rejected before
+they are copied so a stray file cannot break the export.
 
-Click the gear icon. The default editor opens `conf/settings.json` in the
-plugin directory. The file contains:
+### Export
+
+The `Export` tab edits the cover data and output settings. Values are written
+to `~/.local/state/eportfolio/settings.json` automatically when a field loses
+focus or before an export starts.
+
+Fields:
+
+- name, school, year, class, subject
+- export folder, default `~/Documents/`
+- file name, default `ePortfolio-{date}.pdf`
+
+`{date}` is replaced with the export day as `YYYY-MM-DD`. If no `.pdf` suffix is
+present, it is added.
+
+The exporter reads all `YYYY-MM-DD.md` files and all media folders from
+`~/.local/state/eportfolio/`. Dates are sorted ascending. For each date the
+text pages come first, then that date's media pages. Media from a date without
+a Markdown entry is still exported.
+
+Text pages carry `DD.MM.YYYY` on every page. If a day needs more than one text
+page, the header becomes `DD.MM.YYYY (current/total)`. Media pages use
+`Media DD.MM.YYYY (current/total)`; the counter is omitted when there is only
+one page. A selected PDF contributes one output page per source page.
+
+The template is the bundled three-page A4 file `ePortfolioTemplate.pdf`. Page 1
+is the cover; page 2 is used as the background for text and media pages. The
+third page is currently unused. The cover title is part of the template, so no
+fallback title is drawn.
+
+Cover text is fitted and ellipsized inside the available boundary. Entry text
+uses a fixed content box that extends low on the page. Media is scaled to fit
+the full-width content box without crossing the gold decorations.
+
+### Settings JSON
+
+The gear icon opens the user settings:
 
 ```json
 {
@@ -50,90 +88,76 @@ plugin directory. The file contains:
     "class": "",
     "subject": ""
   },
-  "destination": "~/Documents/"
+  "destination": "~/Documents/",
+  "filename": "ePortfolio-{date}.pdf"
 }
 ```
 
-`cover.name`, `cover.year`, `cover.class` and `cover.subject` are drawn on the
-PDF cover. `school` is reserved for a later layout change. `destination` is
-expanded with `~`; if it is missing or not writable, the exporter falls back to
-`~/Documents/`.
-
-### PDF export
-
-Click the export icon. The exporter reads all `YYYY-MM-DD.md` files from
-`~/.local/state/eportfolio/`, sorts them by filename and writes:
-
-```text
-<destination>/ePortfolio-YYYY-MM-DD.pdf
-```
-
-The cover uses template page 1. The subject is centred below the template
-title; name, year and class are separate lines in the lower-left area. All PDF
-text uses `#a2792a`. The cover uses Barlow Condensed; entries and dates use
-Outfit. Dates are rendered once per entry as `DD.MM.YYYY` in bold italic and
-the body is wrapped inside the fixed content box.
-
-The cover title is already part of the template, so the exporter only draws a
-fallback title when the template does not contain one.
+`conf/settings.json` in the plugin directory is only the default copied to the
+state directory on first use. `destination` is expanded with `~`; if it is
+missing or not writable, the exporter falls back to `~/Documents/`.
 
 ### Fonts
 
-Barlow Condensed (Regular/Bold) and Outfit (Regular/Bold) are bundled in the
-plugin's `fonts/` directory, including their OFL licenses. PDF export is fully
-offline and needs no font ZIP, download or manual extraction.
+Barlow Condensed (Regular/Bold) and Outfit (Regular/Bold) are bundled in
+`fonts/`, including their OFL licenses. PDF export is fully offline and needs no
+font ZIP, download or manual extraction. The exporter still accepts matching
+fonts from a ZIP in the plugin root or `fonts/`, from `~/Downloads`, or from
+system font directories. Helvetica is used as a fallback.
 
-As an optional override, the exporter still accepts Barlow/Outfit fonts from a
-ZIP in the plugin root or `fonts/`, from `~/Downloads`, or from system font
-directories. If no matching font is found, Helvetica is used as a fallback.
-
-All layout coordinates, sizes, colours and font weights live in `PDF_CONFIG` in
-`scripts/export_pdf.py`.
+All layout coordinates, sizes, colours, boundaries and media settings live in
+`PDF_CONFIG` in `scripts/export_pdf.py`.
 
 ## Data storage
 
 ```text
 ~/.local/state/eportfolio/
+├── settings.json
 ├── YYYY-MM-DD.md
-└── ...
+└── media/
+    └── YYYY-MM-DD/
+        ├── image.png
+        └── slides.pdf
 ```
 
-Only Markdown files whose name is a valid ISO date are exported. Other files
-are ignored.
+Only Markdown files whose name is a valid ISO date are exported. Media folders
+whose name is not a valid ISO date are ignored.
 
 ## Testing
 
 Container checks (unit, syntax, manifest/QML contracts, smart quotes, QML lint):
 
 ```bash
-command bash tests/run-container-tests.sh
+bash tests/run-container-tests.sh
 ```
 
 Host checks additionally run the Python PDF integration tests:
 
 ```bash
-command bash tests/run-host-tests.sh
+bash tests/run-host-tests.sh
 ```
 
-The PDF tests use temporary directories and a temporary output path, so they do
-not touch the real portfolio. Manual checks still needed:
+Manual checks still needed:
 
-- `omawrite` opens the selected date's file.
-- The settings icon opens `conf/settings.json` in the default editor.
-- A short, a multiline and a long entry export correctly (cover, date, text box,
-  continuation pages, UTF-8 characters).
-- Each entry appears once and the date appears exactly once on its first page.
-- An invalid `destination` falls back to `~/Documents/`.
-- Panel/bar layout and focus in a real Quickshell session.
+- `omawrite` opens or creates the selected date's file.
+- The Qt file chooser opens with multi-selection and copies files into the
+  matching date folder.
+- The Export tab saves cover fields, destination and file name.
+- Short, multiline and long entries export with headers and counters.
+- Media pages follow the correct date's text pages and stay inside the gold
+  boundary.
+- PDF media contributes all source pages; images scale without overflow.
+- Panel/bar layout, focus and the file chooser work in a real Quickshell session.
 
 ## Known limitations
 
-- The bundled Outfit ZIP has no italic file; the date is rendered with Outfit
-  Bold plus a synthetic skew.
-- The exporter uses the template's existing background and title; it does not
-  redraw the decorative bars.
-- `school` is stored but not yet placed on the cover.
-- PDF export still requires `python3` with ReportLab and pypdf installed.
+- The container has no Quickshell runtime or `omawrite`; UI and file-chooser
+  behavior remain host-only checks.
+- No italic Outfit file is bundled; the date header uses Outfit Bold plus a
+  synthetic skew.
+- PDF media pages are merged as vector pages. Images are embedded through
+  ReportLab/Pillow. Unsupported media formats are rejected before copying.
+- PDF export requires `python3` with ReportLab, pypdf and Pillow installed.
 
 ## License
 

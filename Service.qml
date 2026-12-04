@@ -24,20 +24,104 @@ Item {
     }
     return value
   }
-  readonly property string settingsPath: pluginDir + "/conf/settings.json"
+  readonly property string defaultSettingsPath: pluginDir + "/conf/settings.json"
+  readonly property string settingsPath: stateDir + "/settings.json"
+  readonly property string mediaDir: stateDir + "/media"
   readonly property string templatePath: pluginDir + "/ePortfolioTemplate.pdf"
   readonly property string exportScriptPath: pluginDir + "/scripts/export_pdf.py"
 
   property bool initializing: true
   property bool ready: false
+  property bool settingsReady: false
+  property bool settingsRecoveryAttempted: false
+  property bool settingsFallbackApplied: false
   property bool exporting: false
   property bool openingEntry: false
+  property bool importingMedia: false
   property string lastError: ""
 
+  readonly property var mediaSuffixes: [
+    ".png", ".jpg", ".jpeg", ".jpe", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".pdf"
+  ]
+
+  property var settings: root._normalizeSettings({})
   property var _entryCallback: null
   property string _entryPath: ""
   property var _settingsCallback: null
   property var _exportCallback: null
+  property var _mediaCallback: null
+  property var _mediaFiles: []
+  property string _mediaDateKey: ""
+
+  function _stringValue(value, fallback) {
+    if (value === undefined || value === null) return fallback
+    var text = String(value).trim()
+    return text === "" ? fallback : text
+  }
+
+  function _isSupportedMedia(path) {
+    var value = String(path || "").toLowerCase()
+    var dot = value.lastIndexOf(".")
+    if (dot < 0) return false
+    return root.mediaSuffixes.indexOf(value.substring(dot)) !== -1
+  }
+
+  function _normalizeSettings(raw) {
+    var source = raw && typeof raw === "object" ? raw : {}
+    var cover = source.cover && typeof source.cover === "object" ? source.cover : {}
+    return {
+      schemaVersion: 1,
+      cover: {
+        name: root._stringValue(cover.name, ""),
+        school: root._stringValue(cover.school, ""),
+        year: root._stringValue(cover.year, ""),
+        class: root._stringValue(cover.class, ""),
+        subject: root._stringValue(cover.subject, "")
+      },
+      destination: root._stringValue(source.destination, "~/Documents/"),
+      filename: root._stringValue(source.filename, "ePortfolio-{date}.pdf")
+    }
+  }
+
+  function _applySettings(text) {
+    var parsed = null
+    var valid = true
+    try {
+      parsed = JSON.parse(String(text || ""))
+    } catch (error) {
+      valid = false
+    }
+    if (!valid || parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      root.settings = root._normalizeSettings({})
+      root.settingsReady = true
+      root.settingsRecoveryAttempted = false
+      root.settingsFallbackApplied = false
+      root.lastError = "Settings file was invalid; defaults restored"
+      if (root.ready) settingsFile.setText(JSON.stringify(root.settings, null, 2) + "\n")
+      return
+    }
+    root.settings = root._normalizeSettings(parsed)
+    root.settingsReady = true
+    root.settingsRecoveryAttempted = false
+    root.settingsFallbackApplied = false
+    root.lastError = ""
+  }
+
+  function _useFallbackSettings() {
+    root.settingsFallbackApplied = true
+    root.settings = root._normalizeSettings({})
+    root.settingsReady = true
+    if (root.ready) settingsFile.setText(JSON.stringify(root.settings, null, 2) + "\n")
+  }
+
+  function saveSettings(values) {
+    if (!root.ready) return false
+    var next = root._normalizeSettings(values)
+    root.settings = next
+    root.settingsReady = true
+    settingsFile.setText(JSON.stringify(next, null, 2) + "\n")
+    return true
+  }
 
   function openEntry(dateKey, callback) {
     if (root.openingEntry) return false
@@ -68,10 +152,49 @@ Item {
     return true
   }
 
-  function exportPdf(callback) {
-    if (root.exporting) return false
+  function importMedia(dateKey, paths, callback) {
+    if (root.importingMedia) return false
+    if (!EntryDate.isValidKey(dateKey)) {
+      if (callback) callback(false, "Invalid date")
+      return false
+    }
     if (!root.ready) {
       if (callback) callback(false, root.lastError || "Data directory is not ready")
+      return false
+    }
+
+    var files = []
+    var unsupported = []
+    var source = paths || []
+    for (var index = 0; index < source.length; index++) {
+      var path = String(source[index] || "").trim()
+      if (path === "") continue
+      if (!root._isSupportedMedia(path)) unsupported.push(path)
+      else files.push(path)
+    }
+    if (unsupported.length > 0) {
+      if (callback) callback(false, "Unsupported media: " + unsupported.join(", ") + ". Use images or PDFs.")
+      return false
+    }
+    if (files.length === 0) {
+      if (callback) callback(false, "No media selected")
+      return false
+    }
+
+    root.importingMedia = true
+    root.lastError = ""
+    root._mediaCallback = callback
+    root._mediaFiles = files
+    root._mediaDateKey = String(dateKey)
+    mkdirMediaProcess.command = ["mkdir", "-p", root.mediaDir + "/" + root._mediaDateKey]
+    mkdirMediaProcess.running = true
+    return true
+  }
+
+  function exportPdf(callback) {
+    if (root.exporting) return false
+    if (!root.ready || !root.settingsReady) {
+      if (callback) callback(false, root.lastError || "Settings are not ready")
       return false
     }
 
@@ -106,19 +229,68 @@ Item {
     if (callback) callback(ok, message)
   }
 
+  function _finishMedia(ok, message) {
+    var callback = root._mediaCallback
+    root._mediaCallback = null
+    root.importingMedia = false
+    root._mediaFiles = []
+    root._mediaDateKey = ""
+    if (!ok) root.lastError = String(message || "Media could not be added")
+    if (callback) callback(ok, message)
+  }
+
   Process {
     id: mkdirProcess
-    command: ["mkdir", "-p", root.stateDir, root.pluginDir + "/conf"]
+    command: ["mkdir", "-p", root.stateDir, root.mediaDir, root.pluginDir + "/conf"]
     running: true
     onExited: function(exitCode) {
       root.initializing = false
       if (exitCode === 0) {
         root.ready = true
         root.lastError = ""
+        Qt.callLater(function() { settingsFile.reload() })
       } else {
         root.ready = false
         root.lastError = "The data directory could not be created"
       }
+    }
+  }
+
+  FileView {
+    id: settingsFile
+    path: root.ready ? root.settingsPath : ""
+    watchChanges: true
+    atomicWrites: true
+    blockWrites: true
+    printErrors: false
+    onLoaded: root._applySettings(text())
+    onLoadFailed: {
+      if (!root.ready || root.settingsFallbackApplied) return
+      if (root.settingsRecoveryAttempted) {
+        root._useFallbackSettings()
+        return
+      }
+      root.settingsRecoveryAttempted = true
+      if (!settingsCopyProcess.running) {
+        settingsCopyProcess.command = [
+          "sh", "-c",
+          'if [ ! -e "$1" ]; then cp -f -- "$2" "$1"; fi',
+          "eportfolio-settings",
+          root.settingsPath,
+          root.defaultSettingsPath
+        ]
+        settingsCopyProcess.running = true
+      }
+    }
+    onFileChanged: reload()
+  }
+
+  Process {
+    id: settingsCopyProcess
+    running: false
+    onExited: function(exitCode) {
+      if (exitCode === 0) settingsFile.reload()
+      else root._useFallbackSettings()
     }
   }
 
@@ -166,6 +338,36 @@ Item {
   }
 
   Process {
+    id: mkdirMediaProcess
+    running: false
+    onExited: function(exitCode) {
+      if (exitCode !== 0) {
+        root._finishMedia(false, "The media directory could not be created")
+        return
+      }
+      copyMediaProcess.command = ["cp", "-f", "-t", root.mediaDir + "/" + root._mediaDateKey, "--"].concat(root._mediaFiles)
+      copyMediaProcess.running = true
+    }
+  }
+
+  Process {
+    id: copyMediaProcess
+    running: false
+    stderr: StdioCollector {
+      id: mediaStderr
+      waitForEnd: true
+    }
+    onExited: function(exitCode) {
+      if (exitCode !== 0) {
+        var errorText = String(mediaStderr.text || "").trim()
+        root._finishMedia(false, errorText || "The media files could not be copied")
+        return
+      }
+      root._finishMedia(true, root._mediaFiles.length + " media file(s) added")
+    }
+  }
+
+  Process {
     id: pythonCheckProcess
     running: false
     onExited: function(exitCode) {
@@ -178,6 +380,7 @@ Item {
         root.exportScriptPath,
         "--settings", root.settingsPath,
         "--entries-dir", root.stateDir,
+        "--media-dir", root.mediaDir,
         "--template", root.templatePath
       ]
       exportProcess.running = true

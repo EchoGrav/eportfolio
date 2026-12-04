@@ -7,5 +7,6 @@
     "class": "",
     "subject": ""
   },
-  "destination": "~/Documents/"
+  "destination": "~/Documents/",
+  "filename": "ePortfolio-{date}.pdf"
 }

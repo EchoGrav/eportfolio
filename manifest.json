@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.echograv.eportfolio",
   "name": "ePortfolio",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "author": "EchoGrav",
   "license": "MIT",
-  "description": "Minimal ePortfolio: create a dated Markdown entry in omawrite and export the result as a PDF from a two-page template.",
+  "description": "ePortfolio: create dated Markdown entries, attach media and export a paginated PDF from a three-page template.",
   "kinds": [
     "service",
     "bar-widget"
@@ -17,7 +17,7 @@
   },
   "barWidget": {
     "displayName": "ePortfolio",
-    "description": "Dated Markdown entries with a clean PDF export.",
+    "description": "Dated Markdown entries, media attachments and PDF export.",
     "category": "Productivity",
     "allowMultiple": false,
     "defaultSection": "right",

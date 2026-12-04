@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import qs.Commons
 import qs.Ui
 import "model/EntryDate.js" as EntryDate
@@ -22,15 +23,27 @@ Panel {
   property bool busy: false
   property int textFocusCount: 0
   property bool alive: true
+  property string activeTab: "new"
+  property string mediaDateKey: ""
+  property string exportName: ""
+  property string exportSchool: ""
+  property string exportYear: ""
+  property string exportClass: ""
+  property string exportSubject: ""
+  property string exportDestination: "~/Documents/"
+  property string exportFilename: "ePortfolio-{date}.pdf"
+  property bool settingsFieldsLoaded: false
 
   readonly property color contentForeground: bar ? bar.foreground : Color.foreground
   readonly property color secondaryForeground: Qt.darker(contentForeground, 1.35)
   readonly property color tertiaryForeground: Qt.darker(contentForeground, 1.45)
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property int panelWidth: Style.space(430)
-  readonly property int maxPanelHeight: Style.space(430)
+  readonly property int maxPanelHeight: Style.space(560)
   readonly property bool serviceReady: root.service && root.service.ready === true
+  readonly property bool settingsReady: root.service && root.service.settingsReady === true
   readonly property bool exporting: root.service && root.service.exporting === true
+  readonly property bool addingMedia: root.service && root.service.importingMedia === true
 
   function noteTextFocus(active) {
     root.textFocusCount = Math.max(0, root.textFocusCount + (active ? 1 : -1))
@@ -52,15 +65,75 @@ Panel {
     root._setStatus("", false)
   }
 
+  function _fileUrlToPath(url) {
+    var value = String(url || "")
+    if (value.indexOf("file://") === 0) value = value.substring(7)
+    try {
+      value = decodeURIComponent(value)
+    } catch (error) {
+      // Keep the raw path if decoding fails.
+    }
+    return value
+  }
+
+  function _syncSettingsFields(force) {
+    if (!root.service || !root.service.settingsReady) return
+    if (!force && root.activeTab === "export" && root.textFocusCount > 0) return
+    var settings = root.service.settings || {}
+    var cover = settings.cover || {}
+    root.exportName = String(cover.name || "")
+    root.exportSchool = String(cover.school || "")
+    root.exportYear = String(cover.year || "")
+    root.exportClass = String(cover.class || "")
+    root.exportSubject = String(cover.subject || "")
+    root.exportDestination = String(settings.destination || "~/Documents/")
+    root.exportFilename = String(settings.filename || "ePortfolio-{date}.pdf")
+    root.settingsFieldsLoaded = true
+  }
+
+  function _setExportField(field, text) {
+    if (field === "name") root.exportName = String(text || "")
+    else if (field === "school") root.exportSchool = String(text || "")
+    else if (field === "year") root.exportYear = String(text || "")
+    else if (field === "class") root.exportClass = String(text || "")
+    else if (field === "subject") root.exportSubject = String(text || "")
+    else if (field === "destination") root.exportDestination = String(text || "")
+    else if (field === "filename") root.exportFilename = String(text || "")
+  }
+
+  function saveExportFields() {
+    if (!root.service || !root.settingsReady || !root.settingsFieldsLoaded) return
+    root.service.saveSettings({
+      cover: {
+        name: root.exportName,
+        school: root.exportSchool,
+        year: root.exportYear,
+        class: root.exportClass,
+        subject: root.exportSubject
+      },
+      destination: root.exportDestination,
+      filename: root.exportFilename
+    })
+  }
+
+  function _commitExportField(field, text) {
+    root._setExportField(field, text)
+    root.saveExportFields()
+  }
+
   function open() {
     root._resetDate()
     root._clearStatus()
     root.busy = false
     root.textFocusCount = 0
+    root.activeTab = "new"
+    root.settingsFieldsLoaded = false
+    root._syncSettingsFields(true)
     root.controller.show()
   }
 
   function close() {
+    root.saveExportFields()
     root.textFocusCount = 0
     root.controller.hide()
   }
@@ -68,6 +141,14 @@ Panel {
   function toggle() {
     if (root.opened) root.close()
     else root.open()
+  }
+
+  function setTab(tab) {
+    var next = String(tab || "new")
+    if (next === root.activeTab) return
+    root.activeTab = next
+    root._clearStatus()
+    if (next === "export") root._syncSettingsFields(true)
   }
 
   function submitEntry() {
@@ -100,6 +181,46 @@ Panel {
     }
   }
 
+  function addMedia() {
+    if (root.busy || root.addingMedia) return
+    if (!root.serviceReady) {
+      root._setStatus("Service is not available.", true)
+      return
+    }
+
+    var key = EntryDate.dateKey(root.dayText, root.monthText, root.yearText)
+    if (key === "") {
+      root._setStatus("Enter a valid date.", true)
+      return
+    }
+
+    root.mediaDateKey = key
+    root._clearStatus()
+    mediaDialog.open()
+  }
+
+  function _handleMediaAccepted() {
+    var selected = mediaDialog.selectedFiles || []
+    var paths = []
+    for (var index = 0; index < selected.length; index++) {
+      var path = root._fileUrlToPath(selected[index])
+      if (path !== "") paths.push(path)
+    }
+    if (paths.length === 0) {
+      root._setStatus("No media selected.", true)
+      return
+    }
+
+    root._setStatus("Adding media ...", false)
+    var started = root.service.importMedia(root.mediaDateKey, paths, function(ok, message) {
+      if (!root.alive) return
+      root._setStatus(String(message || (ok ? "Media added." : "Media could not be added.")), !ok)
+    })
+    if (!started && root.statusText === "Adding media ...") {
+      root._setStatus("Media could not be added.", true)
+    }
+  }
+
   function openSettings() {
     if (root.busy) return
     if (!root.service) {
@@ -125,12 +246,17 @@ Panel {
   }
 
   function exportPdf() {
-    if (root.exporting) return
+    if (root.exporting || root.addingMedia) return
     if (!root.service) {
       root._setStatus("Service is not available.", true)
       return
     }
+    if (!root.settingsReady) {
+      root._setStatus("Settings are not ready.", true)
+      return
+    }
 
+    root.saveExportFields()
     root._clearStatus()
     var started = root.service.exportPdf(function(ok, message) {
       if (!root.alive) return
@@ -143,9 +269,29 @@ Panel {
     if (!started) root._setStatus("PDF export could not be started.", true)
   }
 
-  onServiceChanged: root._clearStatus()
+  onServiceChanged: {
+    root._clearStatus()
+    if (root.service && root.service.settingsReady) root._syncSettingsFields(false)
+  }
+
+  Connections {
+    target: root.service
+    function onSettingsReadyChanged() {
+      if (root.service && root.service.settingsReady) root._syncSettingsFields(false)
+    }
+  }
 
   Component.onDestruction: root.alive = false
+
+  FileDialog {
+    id: mediaDialog
+    title: "Add media"
+    fileMode: FileDialog.OpenFiles
+    nameFilters: [
+      "Images and PDFs (*.png *.jpg *.jpeg *.jpe *.webp *.gif *.bmp *.tif *.tiff *.pdf)"
+    ]
+    onAccepted: root._handleMediaAccepted()
+  }
 
   component FormField: Rectangle {
     id: field
@@ -154,6 +300,7 @@ Panel {
     property int maxLength: 0
     property bool readOnly: false
     signal edited(string text)
+    signal committed(string text)
 
     onValueChanged: {
       if (!input) return
@@ -194,6 +341,7 @@ Panel {
       Keys.onReturnPressed: input.focus = false
       onActiveFocusChanged: {
         root.noteTextFocus(activeFocus)
+        if (!activeFocus && !field.readOnly) field.committed(input.text)
         if (activeFocus) Qt.callLater(function() {
           if (input.activeFocus) input.selectAll()
         })
@@ -262,6 +410,63 @@ Panel {
     }
   }
 
+  component TabButton: Rectangle {
+    id: tab
+    property string label: ""
+    property bool active: false
+    signal clicked()
+
+    implicitHeight: Style.space(32)
+    radius: Style.cornerRadius
+    color: tab.active
+      ? Qt.alpha(Color.accent, Style.selectedFillAlpha)
+      : Qt.alpha(root.contentForeground, 0.04)
+    border.width: 1
+    border.color: tab.active
+      ? Qt.alpha(Color.accent, 0.42)
+      : Qt.alpha(root.contentForeground, 0.10)
+
+    Text {
+      anchors.centerIn: parent
+      text: tab.label
+      color: tab.active ? Color.accent : root.secondaryForeground
+      font.family: root.contentFontFamily
+      font.pixelSize: Style.font.bodySmall
+      font.bold: tab.active
+    }
+
+    MouseArea {
+      anchors.fill: parent
+      cursorShape: Qt.PointingHandCursor
+      onClicked: tab.clicked()
+    }
+  }
+
+  component LabeledField: ColumnLayout {
+    id: field
+    property string label: ""
+    property string fieldName: ""
+    property string value: ""
+    property string placeholder: ""
+    spacing: Style.space(4)
+
+    Text {
+      text: field.label
+      color: root.secondaryForeground
+      font.family: root.contentFontFamily
+      font.pixelSize: Style.font.caption
+      font.bold: true
+    }
+
+    FormField {
+      Layout.fillWidth: true
+      value: field.value
+      placeholder: field.placeholder
+      onEdited: function(text) { root._setExportField(field.fieldName, text) }
+      onCommitted: function(text) { root._commitExportField(field.fieldName, text) }
+    }
+  }
+
   KeyboardPanel {
     id: panel
     anchorItem: root.anchorItem
@@ -320,7 +525,7 @@ Panel {
 
             Text {
               Layout.fillWidth: true
-              text: "New entry, settings and PDF export"
+              text: "New entry, media and PDF export"
               color: root.tertiaryForeground
               font.family: root.contentFontFamily
               font.pixelSize: Style.font.caption
@@ -337,16 +542,6 @@ Panel {
             fontFamily: root.contentFontFamily
             onClicked: root.openSettings()
           }
-
-          PanelActionButton {
-            Layout.alignment: Qt.AlignVCenter
-            iconText: "\uF019"
-            tooltipText: "Export PDF"
-            size: Style.space(28)
-            foreground: root.exporting ? root.tertiaryForeground : root.contentForeground
-            fontFamily: root.contentFontFamily
-            onClicked: root.exportPdf()
-          }
         }
 
         Rectangle {
@@ -355,114 +550,273 @@ Panel {
           color: Qt.alpha(root.contentForeground, 0.10)
         }
 
-        Text {
-          width: parent.width
-          text: "New entry"
-          color: root.contentForeground
-          font.family: root.contentFontFamily
-          font.pixelSize: Style.font.body
-          font.bold: true
-        }
-
-        Text {
-          width: parent.width
-          text: "Choose a date, create a Markdown file and open it in omawrite."
-          color: root.secondaryForeground
-          font.family: root.contentFontFamily
-          font.pixelSize: Style.font.caption
-          wrapMode: Text.Wrap
-        }
-
         RowLayout {
           width: parent.width
-          spacing: Style.space(8)
+          spacing: Style.space(4)
 
-          ColumnLayout {
+          TabButton {
             Layout.fillWidth: true
-            Layout.minimumWidth: Style.space(64)
-            spacing: Style.space(4)
-
-            Text {
-              text: "Day"
-              color: root.secondaryForeground
-              font.family: root.contentFontFamily
-              font.pixelSize: Style.font.caption
-              font.bold: true
-            }
-
-            FormField {
-              Layout.fillWidth: true
-              value: root.dayText
-              placeholder: "DD"
-              maxLength: 2
-              readOnly: root.busy
-              onEdited: function(text) {
-                root.dayText = text
-                root._clearStatus()
-              }
-            }
+            label: "New / Add"
+            active: root.activeTab === "new"
+            onClicked: root.setTab("new")
           }
 
-          ColumnLayout {
+          TabButton {
             Layout.fillWidth: true
-            Layout.minimumWidth: Style.space(64)
-            spacing: Style.space(4)
-
-            Text {
-              text: "Month"
-              color: root.secondaryForeground
-              font.family: root.contentFontFamily
-              font.pixelSize: Style.font.caption
-              font.bold: true
-            }
-
-            FormField {
-              Layout.fillWidth: true
-              value: root.monthText
-              placeholder: "MM"
-              maxLength: 2
-              readOnly: root.busy
-              onEdited: function(text) {
-                root.monthText = text
-                root._clearStatus()
-              }
-            }
-          }
-
-          ColumnLayout {
-            Layout.fillWidth: true
-            Layout.minimumWidth: Style.space(92)
-            spacing: Style.space(4)
-
-            Text {
-              text: "Year"
-              color: root.secondaryForeground
-              font.family: root.contentFontFamily
-              font.pixelSize: Style.font.caption
-              font.bold: true
-            }
-
-            FormField {
-              Layout.fillWidth: true
-              value: root.yearText
-              placeholder: "YYYY"
-              maxLength: 4
-              readOnly: root.busy
-              onEdited: function(text) {
-                root.yearText = text
-                root._clearStatus()
-              }
-            }
+            label: "Export"
+            active: root.activeTab === "export"
+            onClicked: root.setTab("export")
           }
         }
 
-        ActionButton {
+        Column {
           width: parent.width
-          iconText: "\uF067"
-          label: root.busy ? "Please wait ..." : "Create & open"
-          primary: true
-          enabled: !root.busy && root.serviceReady
-          onClicked: root.submitEntry()
+          spacing: Style.space(12)
+          visible: root.activeTab === "new"
+
+          Text {
+            width: parent.width
+            text: "New entry"
+            color: root.contentForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.body
+            font.bold: true
+          }
+
+          Text {
+            width: parent.width
+            text: "Choose a date. Create/Change the Markdown entry in omawrite, or add media for that date."
+            color: root.secondaryForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.Wrap
+          }
+
+          RowLayout {
+            width: parent.width
+            spacing: Style.space(8)
+
+            ColumnLayout {
+              Layout.fillWidth: true
+              Layout.minimumWidth: Style.space(64)
+              spacing: Style.space(4)
+
+              Text {
+                text: "Day"
+                color: root.secondaryForeground
+                font.family: root.contentFontFamily
+                font.pixelSize: Style.font.caption
+                font.bold: true
+              }
+
+              FormField {
+                Layout.fillWidth: true
+                value: root.dayText
+                placeholder: "DD"
+                maxLength: 2
+                readOnly: root.busy
+                onEdited: function(text) {
+                  root.dayText = text
+                  root._clearStatus()
+                }
+              }
+            }
+
+            ColumnLayout {
+              Layout.fillWidth: true
+              Layout.minimumWidth: Style.space(64)
+              spacing: Style.space(4)
+
+              Text {
+                text: "Month"
+                color: root.secondaryForeground
+                font.family: root.contentFontFamily
+                font.pixelSize: Style.font.caption
+                font.bold: true
+              }
+
+              FormField {
+                Layout.fillWidth: true
+                value: root.monthText
+                placeholder: "MM"
+                maxLength: 2
+                readOnly: root.busy
+                onEdited: function(text) {
+                  root.monthText = text
+                  root._clearStatus()
+                }
+              }
+            }
+
+            ColumnLayout {
+              Layout.fillWidth: true
+              Layout.minimumWidth: Style.space(92)
+              spacing: Style.space(4)
+
+              Text {
+                text: "Year"
+                color: root.secondaryForeground
+                font.family: root.contentFontFamily
+                font.pixelSize: Style.font.caption
+                font.bold: true
+              }
+
+              FormField {
+                Layout.fillWidth: true
+                value: root.yearText
+                placeholder: "YYYY"
+                maxLength: 4
+                readOnly: root.busy
+                onEdited: function(text) {
+                  root.yearText = text
+                  root._clearStatus()
+                }
+              }
+            }
+          }
+
+          RowLayout {
+            width: parent.width
+            spacing: Style.space(8)
+
+            ActionButton {
+              Layout.fillWidth: true
+              iconText: "\uF03E"
+              label: root.addingMedia ? "Adding ..." : "Add media"
+              enabled: !root.busy && !root.addingMedia && root.serviceReady
+              onClicked: root.addMedia()
+            }
+
+            ActionButton {
+              Layout.fillWidth: true
+              iconText: "\uF067"
+              label: root.busy ? "Please wait ..." : "Create & open"
+              primary: true
+              enabled: !root.busy && root.serviceReady
+              onClicked: root.submitEntry()
+            }
+          }
+
+          Text {
+            width: parent.width
+            text: "Files: ~/.local/state/eportfolio/YYYY-MM-DD.md"
+            color: root.tertiaryForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+            elide: Text.ElideMiddle
+          }
+        }
+
+        Column {
+          width: parent.width
+          spacing: Style.space(10)
+          visible: root.activeTab === "export"
+
+          Text {
+            width: parent.width
+            text: "Export"
+            color: root.contentForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.body
+            font.bold: true
+          }
+
+          Text {
+            width: parent.width
+            text: "Cover details and output file. Values are saved automatically."
+            color: root.secondaryForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.Wrap
+          }
+
+          LabeledField {
+            width: parent.width
+            label: "Name"
+            fieldName: "name"
+            value: root.exportName
+            placeholder: "Max Mustermann"
+          }
+
+          LabeledField {
+            width: parent.width
+            label: "School"
+            fieldName: "school"
+            value: root.exportSchool
+            placeholder: "School"
+          }
+
+          RowLayout {
+            width: parent.width
+            spacing: Style.space(8)
+
+            LabeledField {
+              Layout.fillWidth: true
+              label: "Year"
+              fieldName: "year"
+              value: root.exportYear
+              placeholder: "2026"
+            }
+
+            LabeledField {
+              Layout.fillWidth: true
+              label: "Class"
+              fieldName: "class"
+              value: root.exportClass
+              placeholder: "BG12"
+            }
+          }
+
+          LabeledField {
+            width: parent.width
+            label: "Subject"
+            fieldName: "subject"
+            value: root.exportSubject
+            placeholder: "Biology"
+          }
+
+          LabeledField {
+            width: parent.width
+            label: "Export folder"
+            fieldName: "destination"
+            value: root.exportDestination
+            placeholder: "~/Documents/"
+          }
+
+          LabeledField {
+            width: parent.width
+            label: "File name"
+            fieldName: "filename"
+            value: root.exportFilename
+            placeholder: "ePortfolio-{date}.pdf"
+          }
+
+          Text {
+            width: parent.width
+            text: "Use {date} in the file name for today's date."
+            color: root.tertiaryForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.Wrap
+          }
+
+          ActionButton {
+            width: parent.width
+            iconText: "\uF019"
+            label: root.exporting ? "Exporting ..." : "Export PDF"
+            primary: true
+            enabled: !root.exporting && !root.addingMedia && root.serviceReady && root.settingsReady
+            onClicked: root.exportPdf()
+          }
+
+          Text {
+            width: parent.width
+            text: "Settings: ~/.local/state/eportfolio/settings.json"
+            color: root.tertiaryForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+            elide: Text.ElideMiddle
+          }
         }
 
         Text {
@@ -473,15 +827,6 @@ Panel {
           font.family: root.contentFontFamily
           font.pixelSize: Style.font.caption
           wrapMode: Text.Wrap
-        }
-
-        Text {
-          width: parent.width
-          text: "Files: ~/.local/state/eportfolio/YYYY-MM-DD.md"
-          color: root.tertiaryForeground
-          font.family: root.contentFontFamily
-          font.pixelSize: Style.font.caption
-          elide: Text.ElideMiddle
         }
       }
     }

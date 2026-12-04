@@ -19,11 +19,13 @@ from typing import Any
 
 try:
     from reportlab.lib.colors import HexColor
+    from reportlab.lib.utils import ImageReader
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
     from reportlab.pdfgen import canvas
 except ImportError as exc:
     HexColor = None  # type: ignore[assignment]
+    ImageReader = None  # type: ignore[assignment]
     pdfmetrics = None  # type: ignore[assignment]
     TTFont = None  # type: ignore[assignment]
     canvas = None  # type: ignore[assignment]
@@ -32,13 +34,14 @@ else:
     _REPORTLAB_ERROR = None
 
 try:
-    from pypdf import PdfReader, PdfWriter
+    from pypdf import PdfReader, PdfWriter, Transformation
 except ImportError:
     try:
-        from PyPDF2 import PdfReader, PdfWriter  # type: ignore[no-redef]
+        from PyPDF2 import PdfReader, PdfWriter, Transformation  # type: ignore[no-redef]
     except ImportError as exc:
         PdfReader = None  # type: ignore[assignment]
         PdfWriter = None  # type: ignore[assignment]
+        Transformation = None  # type: ignore[assignment]
         _PDF_ERROR = exc
     else:
         _PDF_ERROR = None
@@ -76,23 +79,27 @@ PDF_CONFIG: dict[str, Any] = {
             "size": 76,
             "weight": "cover_bold",
             "centered": False,
+            "maxWidth": 500,
         },
         "subject": {
             "y": 430,
             "size": 30,
             "weight": "cover_regular",
             "centered": True,
+            "maxWidth": 460,
         },
         "info": {
             "x": 82,
             "nameY": 120,
             "yearY": 94,
             "classY": 68,
+            "schoolY": 42,
             "nameSize": 18,
             "valueSize": 16,
             "nameWeight": "cover_bold",
             "valueWeight": "cover_regular",
             "uppercaseName": True,
+            "maxWidth": 410,
         },
     },
     "entry": {
@@ -105,18 +112,37 @@ PDF_CONFIG: dict[str, Any] = {
         },
         "text": {
             "x": 78,
-            "y": 74,
+            "y": 50,
             "width": 481,
-            "height": 673,
+            "height": 697,
             "padding": 12,
             "size": 12,
             "lineSpacing": 1.4,
             "weight": "entry_regular",
         },
+        "media": {
+            "x": 78,
+            "y": 54,
+            "width": 481,
+            "height": 681,
+        },
     },
     "output": {
         "prefix": "ePortfolio",
+        "filename": "ePortfolio-{date}.pdf",
     },
+}
+
+IMAGE_SUFFIXES = {
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".jpe",
+    ".webp",
+    ".gif",
+    ".bmp",
+    ".tif",
+    ".tiff",
 }
 
 FONT_FILE_CANDIDATES = {
@@ -372,6 +398,59 @@ def _string_width(text: str, font_name: str, size: float) -> float:
     return float(pdfmetrics.stringWidth(text, font_name, size))
 
 
+def _fit_text_size(
+    text: str,
+    font_name: str,
+    size: float,
+    max_width: float,
+    min_size: float = 6.0,
+) -> float:
+    if max_width <= 0 or text == "":
+        return float(size)
+    width = _string_width(text, font_name, float(size))
+    if width <= max_width:
+        return float(size)
+    return max(float(min_size), float(size) * max_width / width)
+
+
+def _ellipsize_text(text: str, font_name: str, size: float, max_width: float) -> str:
+    if max_width <= 0 or _string_width(text, font_name, size) <= max_width + 0.01:
+        return text
+    suffix = "..."
+    if _string_width(suffix, font_name, size) > max_width:
+        return ""
+    value = text
+    while value and _string_width(value + suffix, font_name, size) > max_width:
+        value = value[:-1]
+    return value + suffix
+
+
+def _draw_bounded_text(
+    pdf: Any,
+    text: str,
+    x: float,
+    y: float,
+    max_width: float,
+    font_name: str,
+    size: float,
+    color: Any,
+    centered: bool = False,
+) -> None:
+    value = str(text or "")
+    if value == "":
+        return
+    fitted_size = _fit_text_size(value, font_name, size, max_width)
+    value = _ellipsize_text(value, font_name, fitted_size, max_width)
+    if value == "":
+        return
+    pdf.setFillColor(color)
+    pdf.setFont(font_name, fitted_size)
+    if centered:
+        pdf.drawCentredString(float(x) + float(max_width) / 2, float(y), value)
+    else:
+        pdf.drawString(float(x), float(y), value)
+
+
 def _split_word(word: str, font_name: str, size: float, max_width: float) -> list[str]:
     if max_width <= 0:
         return [word]
@@ -430,7 +509,7 @@ def _format_date(key: str) -> str:
     return f"{parsed.day:02d}.{parsed.month:02d}.{parsed.year:04d}"
 
 
-def _load_settings(path: Path) -> tuple[dict[str, str], str]:
+def _load_settings(path: Path) -> tuple[dict[str, str], str, str]:
     try:
         raw = path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -454,7 +533,8 @@ def _load_settings(path: Path) -> tuple[dict[str, str], str]:
         cover[key] = "" if value is None else str(value).strip()
 
     destination = str(data.get("destination", "") or "").strip()
-    return cover, destination
+    filename = str(data.get("filename", PDF_CONFIG["output"]["filename"]) or "").strip()
+    return cover, destination, filename
 
 
 def _load_entries(entries_dir: Path) -> list[dict[str, str]]:
@@ -483,6 +563,77 @@ def _load_entries(entries_dir: Path) -> list[dict[str, str]]:
     return entries
 
 
+def _media_page_count(path: Path) -> int:
+    try:
+        reader = PdfReader(str(path))
+        return len(reader.pages)
+    except Exception as exc:
+        raise ExportError(f"Media PDF could not be read: {path} ({exc})") from exc
+
+
+def _load_media(media_dir: Path) -> dict[str, list[dict[str, Any]]]:
+    media: dict[str, list[dict[str, Any]]] = {}
+    if not media_dir.exists():
+        return media
+    if not media_dir.is_dir():
+        raise ExportError(f"Media path is not a directory: {media_dir}")
+
+    for date_dir in sorted(media_dir.iterdir(), key=lambda item: item.name):
+        if not date_dir.is_dir():
+            continue
+        try:
+            dt.date.fromisoformat(date_dir.name)
+        except ValueError:
+            continue
+
+        items: list[dict[str, Any]] = []
+        for path in sorted(date_dir.iterdir(), key=lambda item: item.name):
+            if not path.is_file() or path.name.startswith("."):
+                continue
+            suffix = path.suffix.lower()
+            if suffix == ".pdf":
+                page_count = _media_page_count(path)
+                if page_count > 0:
+                    items.append({"kind": "pdf", "path": path, "pages": page_count})
+                continue
+            if suffix in IMAGE_SUFFIXES:
+                items.append({"kind": "image", "path": path, "pages": 1})
+                continue
+            raise ExportError(f"Unsupported media file: {path}")
+
+        if items:
+            media[date_dir.name] = items
+    return media
+
+
+def _media_box() -> tuple[float, float, float, float]:
+    config = PDF_CONFIG["entry"]["media"]
+    return (
+        float(config["x"]),
+        float(config["y"]),
+        float(config["width"]),
+        float(config["height"]),
+    )
+
+
+def _draw_media_image(pdf: Any, path: Path) -> None:
+    x, y, width, height = _media_box()
+    try:
+        image = ImageReader(str(path))
+        pdf.drawImage(
+            image,
+            x,
+            y,
+            width,
+            height,
+            preserveAspectRatio=True,
+            anchor="c",
+            mask="auto",
+        )
+    except Exception as exc:
+        raise ExportError(f"Media image could not be read: {path} ({exc})") from exc
+
+
 def _template_has_cover_title(reader: Any) -> bool:
     try:
         text = reader.pages[0].extract_text() or ""
@@ -505,66 +656,102 @@ def _draw_cover(
 
     title = config["title"]
     if draw_title:
-        pdf.setFillColor(accent)
-        pdf.setFont(fonts[title["weight"]], title["size"])
+        max_width = float(title.get("maxWidth", 500))
+        title_x = float(title["x"])
         if title.get("centered", False):
-            pdf.drawCentredString(page_center, title["y"], title["text"])
-        else:
-            pdf.drawString(title["x"], title["y"], title["text"])
+            title_x = page_center - max_width / 2
+        _draw_bounded_text(
+            pdf,
+            str(title["text"]),
+            title_x,
+            float(title["y"]),
+            max_width,
+            fonts[title["weight"]],
+            float(title["size"]),
+            accent,
+            centered=bool(title.get("centered", False)),
+        )
 
     subject = config["subject"]
     if cover.get("subject", "") != "":
-        pdf.setFillColor(text_color)
-        pdf.setFont(fonts[subject["weight"]], subject["size"])
+        max_width = float(subject.get("maxWidth", 460))
+        subject_x = float(subject.get("x", 0))
         if subject.get("centered", True):
-            pdf.drawCentredString(page_center, subject["y"], cover["subject"])
-        else:
-            pdf.drawString(subject["x"], subject["y"], cover["subject"])
+            subject_x = page_center - max_width / 2
+        _draw_bounded_text(
+            pdf,
+            cover["subject"],
+            subject_x,
+            float(subject["y"]),
+            max_width,
+            fonts[subject["weight"]],
+            float(subject["size"]),
+            text_color,
+            centered=bool(subject.get("centered", True)),
+        )
 
     info = config["info"]
+    max_width = float(info.get("maxWidth", 410))
     name_text = cover.get("name", "")
     if info.get("uppercaseName", False):
         name_text = name_text.upper()
-    if name_text != "":
-        pdf.setFillColor(text_color)
-        pdf.setFont(fonts[info["nameWeight"]], info["nameSize"])
-        pdf.drawString(info["x"], info["nameY"], name_text)
+    _draw_bounded_text(
+        pdf,
+        name_text,
+        float(info["x"]),
+        float(info["nameY"]),
+        max_width,
+        fonts[info["nameWeight"]],
+        float(info["nameSize"]),
+        text_color,
+    )
 
-    if cover.get("year", "") != "":
-        pdf.setFillColor(text_color)
-        pdf.setFont(fonts[info["valueWeight"]], info["valueSize"])
-        pdf.drawString(info["x"], info["yearY"], cover["year"])
+    for field, y_key in (
+        ("year", "yearY"),
+        ("class", "classY"),
+        ("school", "schoolY"),
+    ):
+        value = cover.get(field, "")
+        if value == "":
+            continue
+        _draw_bounded_text(
+            pdf,
+            value,
+            float(info["x"]),
+            float(info[y_key]),
+            max_width,
+            fonts[info["valueWeight"]],
+            float(info["valueSize"]),
+            text_color,
+        )
 
-    if cover.get("class", "") != "":
-        pdf.setFillColor(text_color)
-        pdf.setFont(fonts[info["valueWeight"]], info["valueSize"])
-        pdf.drawString(info["x"], info["classY"], cover["class"])
+
+def _draw_date_header(pdf: Any, text: str, fonts: dict[str, str]) -> None:
+    date_config = PDF_CONFIG["entry"]["date"]
+    accent = HexColor(PDF_CONFIG["colors"]["accent"])
+    date_y = float(date_config["y"])
+    pdf.setFillColor(accent)
+    pdf.setFont(fonts[date_config["weight"]], float(date_config["size"]))
+    if _SYNTHETIC_DATE_ITALIC:
+        skew = float(date_config.get("syntheticItalicSkew", 0.22))
+        pdf.saveState()
+        pdf.transform(1, 0, skew, 1, -skew * date_y, 0)
+        pdf.drawString(float(date_config["x"]), date_y, text)
+        pdf.restoreState()
+    else:
+        pdf.drawString(float(date_config["x"]), date_y, text)
 
 
 def _draw_entry_page(
     pdf: Any,
-    entry: dict[str, str],
     lines: list[str],
+    header_text: str,
     fonts: dict[str, str],
-    show_date: bool,
 ) -> None:
     config = PDF_CONFIG["entry"]
-    accent = HexColor(PDF_CONFIG["colors"]["accent"])
     text_color = HexColor(PDF_CONFIG["colors"]["text"])
 
-    if show_date:
-        date_config = config["date"]
-        date_y = float(date_config["y"])
-        pdf.setFillColor(accent)
-        pdf.setFont(fonts[date_config["weight"]], date_config["size"])
-        if _SYNTHETIC_DATE_ITALIC:
-            skew = float(date_config.get("syntheticItalicSkew", 0.22))
-            pdf.saveState()
-            pdf.transform(1, 0, skew, 1, -skew * date_y, 0)
-            pdf.drawString(date_config["x"], date_y, _format_date(entry["date"]))
-            pdf.restoreState()
-        else:
-            pdf.drawString(date_config["x"], date_y, _format_date(entry["date"]))
+    _draw_date_header(pdf, header_text, fonts)
 
     text_config = config["text"]
     padding = float(text_config["padding"])
@@ -589,10 +776,11 @@ def _paginate(lines: list[str], capacity: int) -> list[list[str]]:
 
 def _build_overlay(
     cover: dict[str, str],
-    entries: list[dict[str, str]],
+    entries_by_date: dict[str, dict[str, str]],
+    media_by_date: dict[str, list[dict[str, Any]]],
     fonts: dict[str, str],
     draw_title: bool,
-) -> bytes:
+) -> tuple[bytes, list[dict[str, Any] | None]]:
     page_config = PDF_CONFIG["page"]
     text_config = PDF_CONFIG["entry"]["text"]
     size = float(text_config["size"])
@@ -609,26 +797,61 @@ def _build_overlay(
     _draw_cover(pdf, cover, fonts, draw_title)
     pdf.showPage()
 
-    seen_entries: set[str] = set()
-    for entry in entries:
-        if entry["date"] in seen_entries:
-            continue
-        seen_entries.add(entry["date"])
-        lines = wrap_text(
-            entry["text"],
-            fonts[text_config["weight"]],
-            size,
-            float(text_config["width"]) - 2 * float(text_config["padding"]),
-        )
-        for page_index, page_lines in enumerate(_paginate(lines, capacity)):
-            _draw_entry_page(pdf, entry, page_lines, fonts, page_index == 0)
-            pdf.showPage()
+    media_pages: list[dict[str, Any] | None] = [None]
+    dates = sorted(set(entries_by_date) | set(media_by_date))
+    for date_key in dates:
+        entry = entries_by_date.get(date_key)
+        if entry is not None:
+            lines = wrap_text(
+                entry["text"],
+                fonts[text_config["weight"]],
+                size,
+                float(text_config["width"]) - 2 * float(text_config["padding"]),
+            )
+            text_pages = _paginate(lines, capacity)
+            text_total = len(text_pages)
+            for page_index, page_lines in enumerate(text_pages):
+                header = _format_date(date_key)
+                if text_total > 1:
+                    header += f" ({page_index + 1}/{text_total})"
+                _draw_entry_page(pdf, page_lines, header, fonts)
+                media_pages.append(None)
+                pdf.showPage()
+
+        items = media_by_date.get(date_key, [])
+        media_total = sum(int(item["pages"]) for item in items)
+        media_index = 0
+        for item in items:
+            stream_count = int(item["pages"])
+            for source_page in range(stream_count):
+                media_index += 1
+                header = "Media " + _format_date(date_key)
+                if media_total > 1:
+                    header += f" ({media_index}/{media_total})"
+                _draw_date_header(pdf, header, fonts)
+                if item["kind"] == "image":
+                    _draw_media_image(pdf, Path(item["path"]))
+                    media_pages.append(None)
+                else:
+                    media_pages.append(
+                        {
+                            "kind": "pdf",
+                            "path": Path(item["path"]),
+                            "page_index": source_page,
+                        }
+                    )
+                pdf.showPage()
 
     pdf.save()
-    return buffer.getvalue()
+    return buffer.getvalue(), media_pages
 
 
-def _merge_template(template_path: Path, overlay_bytes: bytes, output_path: Path) -> None:
+def _merge_template(
+    template_path: Path,
+    overlay_bytes: bytes,
+    output_path: Path,
+    media_pages: list[dict[str, Any] | None] | None = None,
+) -> None:
     try:
         template_bytes = template_path.read_bytes()
     except OSError as exc:
@@ -651,6 +874,40 @@ def _merge_template(template_path: Path, overlay_bytes: bytes, output_path: Path
     for index, overlay_page in enumerate(overlay.pages):
         writer.pages[index].merge_page(overlay_page)
 
+    if media_pages is not None and len(media_pages) != len(overlay.pages):
+        raise ExportError("The PDF media map does not match the overlay page count.")
+
+    for index, media in enumerate(media_pages or []):
+        if media is None:
+            continue
+        if Transformation is None:
+            raise ExportError("pypdf does not support PDF media pages.")
+        try:
+            source_reader = PdfReader(str(media["path"]))
+            source_page = source_reader.pages[int(media["page_index"])]
+            if int(source_page.get("/Rotate", 0) or 0) % 360 != 0 and hasattr(
+                source_page, "transfer_rotation_to_content"
+            ):
+                rotation_writer = PdfWriter()
+                rotation_writer.add_page(source_page)
+                source_page = rotation_writer.pages[0]
+                source_page.transfer_rotation_to_content()
+        except Exception as exc:
+            raise ExportError(f"Media PDF could not be read: {media['path']} ({exc})") from exc
+
+        box = source_page.mediabox
+        source_width = float(box.width)
+        source_height = float(box.height)
+        if source_width <= 0 or source_height <= 0:
+            continue
+
+        x, y, width, height = _media_box()
+        scale = min(width / source_width, height / source_height)
+        target_x = x + (width - source_width * scale) / 2 - float(box.left) * scale
+        target_y = y + (height - source_height * scale) / 2 - float(box.bottom) * scale
+        transform = Transformation().scale(scale).translate(target_x, target_y)
+        writer.pages[index].merge_transformed_page(source_page, transform, over=True)
+
     if len(writer.pages) != len(overlay.pages):
         raise ExportError("The PDF merge produced an unexpected page count.")
 
@@ -666,6 +923,18 @@ def _merge_template(template_path: Path, overlay_bytes: bytes, output_path: Path
                 temporary.unlink()
             except OSError:
                 pass
+
+
+def _resolve_output_filename(raw: str, today: dt.date | None = None) -> str:
+    day = today or dt.date.today()
+    value = str(raw or "").strip() or str(PDF_CONFIG["output"]["filename"])
+    value = value.replace("{date}", day.isoformat())
+    name = Path(value).name.strip()
+    if name in ("", ".", ".."):
+        name = f"{PDF_CONFIG['output']['prefix']}-{day.isoformat()}.pdf"
+    if not name.lower().endswith(".pdf"):
+        name += ".pdf"
+    return name
 
 
 def _resolve_destination(raw: str) -> Path:
@@ -689,18 +958,25 @@ def export_portfolio(
     entries_dir: Path,
     template_path: Path,
     output_path: Path | None = None,
+    media_dir: Path | None = None,
 ) -> Path:
     _require_dependencies()
 
     settings_path = Path(settings_path).expanduser()
     entries_dir = Path(entries_dir).expanduser()
     template_path = Path(template_path).expanduser()
+    if media_dir is None:
+        media_dir = entries_dir / "media"
+    else:
+        media_dir = Path(media_dir).expanduser()
 
     if not template_path.is_file():
         raise ExportError(f"PDF template is missing: {template_path}")
 
-    cover, destination = _load_settings(settings_path)
+    cover, destination, filename_setting = _load_settings(settings_path)
     entries = _load_entries(entries_dir)
+    entries_by_date = {entry["date"]: entry for entry in entries}
+    media_by_date = _load_media(media_dir)
     fonts = load_fonts()
 
     try:
@@ -711,22 +987,22 @@ def export_portfolio(
     if len(reader.pages) < 2:
         raise ExportError("The PDF template needs at least two pages.")
 
-    overlay = _build_overlay(
+    overlay, media_pages = _build_overlay(
         cover,
-        entries,
+        entries_by_date,
+        media_by_date,
         fonts,
         draw_title=not _template_has_cover_title(reader),
     )
 
     if output_path is None:
         target_dir = _resolve_destination(destination)
-        filename = f"{PDF_CONFIG['output']['prefix']}-{dt.date.today().isoformat()}.pdf"
-        output_path = target_dir / filename
+        output_path = target_dir / _resolve_output_filename(filename_setting)
     else:
         output_path = Path(output_path).expanduser()
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    _merge_template(template_path, overlay, output_path)
+    _merge_template(template_path, overlay, output_path, media_pages)
     return output_path
 
 
@@ -738,6 +1014,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Export the ePortfolio as PDF.")
     parser.add_argument("--settings", required=True, help="Path to conf/settings.json")
     parser.add_argument("--entries-dir", required=True, help="Directory containing YYYY-MM-DD.md files")
+    parser.add_argument("--media-dir", default="", help="Directory containing media/YYYY-MM-DD folders")
     parser.add_argument("--template", default=str(_default_template_path()), help="Path to the PDF template")
     parser.add_argument("--output", default="", help="Optional explicit output PDF path")
     args = parser.parse_args(argv)
@@ -748,6 +1025,7 @@ def main(argv: list[str] | None = None) -> int:
             entries_dir=Path(args.entries_dir),
             template_path=Path(args.template),
             output_path=Path(args.output) if args.output else None,
+            media_dir=Path(args.media_dir) if args.media_dir else None,
         )
     except ExportError as exc:
         print(str(exc), file=sys.stderr)
