@@ -29,8 +29,10 @@ Open the bar widget. The `New / Add` tab keeps the day, month and year fields
 `~/.local/state/eportfolio/entries/YYYY-MM-DD.md` if needed and opens it with
 `omawrite`. Existing files are opened without truncation.
 
-`Add media` opens the Qt file chooser with multi-selection. Selected files are
-copied to:
+`Add media` closes the plugin panel and opens a centered, floating file chooser
+over a dimmed full-screen overlay. The chooser uses the non-native Qt dialog, so
+it is not tiled by Hyprland. Selecting files reopens the plugin panel and starts
+the copy; cancelling also reopens the panel. Selected files are copied to:
 
 ```text
 ~/.local/state/eportfolio/media/YYYY-MM-DD/
@@ -52,8 +54,9 @@ Fields:
 - export folder, default `~/Documents/`
 - file name, default `ePortfolio-{date}.pdf`
 
-`{date}` is replaced with the export day as `YYYY-MM-DD`. If no `.pdf` suffix is
-present, it is added.
+Cover fields are optional: if they are left empty, the export still runs and
+simply omits those values from the cover. `{date}` is replaced with the export
+day as `YYYY-MM-DD`. If no `.pdf` suffix is present, it is added.
 
 The exporter reads all `entries/YYYY-MM-DD.md` files and all media folders
 from `~/.local/state/eportfolio/`. Dates are sorted ascending. For each date the

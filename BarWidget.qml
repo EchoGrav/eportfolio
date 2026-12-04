@@ -14,13 +14,24 @@ BarWidget {
   readonly property bool opened: panelLoader.item
     ? panelLoader.item.opened === true
     : false
+  readonly property string screenName: {
+    if (!button) return ""
+    var window = button.QsWindow.window
+    return window && window.screen ? String(window.screen.name || "") : ""
+  }
 
   function refreshService() {
     var candidate = bar && bar.shell && typeof bar.shell.serviceFor === "function"
       ? bar.shell.serviceFor(root.moduleName)
       : null
     if (candidate === root.eportfolioService) return
+    if (root.eportfolioService && typeof root.eportfolioService.unregisterIpcHost === "function") {
+      root.eportfolioService.unregisterIpcHost(root)
+    }
     root.eportfolioService = candidate
+    if (candidate && typeof candidate.registerIpcHost === "function") {
+      candidate.registerIpcHost(root)
+    }
     root.injectPanel()
   }
 
@@ -77,14 +88,12 @@ BarWidget {
     }
   }
 
-  ShellIpc {
-    target: root.moduleName
+  Component.onCompleted: root.refreshService()
 
-    function open(): void { root.open() }
-    function close(): void { root.close() }
-    function show(): void { root.open() }
-    function hide(): void { root.close() }
-    function toggle(): void { root.toggle() }
+  Component.onDestruction: {
+    if (root.eportfolioService && typeof root.eportfolioService.unregisterIpcHost === "function") {
+      root.eportfolioService.unregisterIpcHost(root)
+    }
   }
 
   BarIconButton {

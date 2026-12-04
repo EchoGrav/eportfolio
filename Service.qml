@@ -1,6 +1,8 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
+import qs.Commons
 import "model/EntryDate.js" as EntryDate
 
 Item {
@@ -46,6 +48,11 @@ Item {
   ]
 
   property var settings: root._normalizeSettings({})
+  property var ipcHosts: []
+  readonly property string focusedScreenName: {
+    var monitor = Hyprland.focusedMonitor
+    return monitor ? String(monitor.name || "") : ""
+  }
   property var _entryCallback: null
   property string _entryPath: ""
   property var _settingsCallback: null
@@ -53,6 +60,38 @@ Item {
   property var _mediaCallback: null
   property var _mediaFiles: []
   property string _mediaDateKey: ""
+
+  function registerIpcHost(host) {
+    if (!host || root.ipcHosts.indexOf(host) !== -1) return
+    root.ipcHosts = root.ipcHosts.concat([host])
+  }
+
+  function unregisterIpcHost(host) {
+    var index = root.ipcHosts.indexOf(host)
+    if (index === -1) return
+    var next = root.ipcHosts.slice()
+    next.splice(index, 1)
+    root.ipcHosts = next
+  }
+
+  function _ipcHost() {
+    var focused = root.focusedScreenName
+    var fallback = null
+    for (var index = 0; index < root.ipcHosts.length; index++) {
+      var host = root.ipcHosts[index]
+      if (!host) continue
+      if (!fallback) fallback = host
+      if (focused !== "" && String(host.screenName || "") === focused) return host
+    }
+    return fallback
+  }
+
+  function _callIpcHost(method) {
+    var host = root._ipcHost()
+    if (!host || typeof host[method] !== "function") return false
+    host[method]()
+    return true
+  }
 
   function _stringValue(value, fallback) {
     if (value === undefined || value === null) return fallback
@@ -238,6 +277,16 @@ Item {
     root._mediaDateKey = ""
     if (!ok) root.lastError = String(message || "Media could not be added")
     if (callback) callback(ok, message)
+  }
+
+  ShellIpc {
+    target: "io.github.echograv.eportfolio"
+
+    function open(): void { root._callIpcHost("open") }
+    function close(): void { root._callIpcHost("close") }
+    function show(): void { root._callIpcHost("open") }
+    function hide(): void { root._callIpcHost("close") }
+    function toggle(): void { root._callIpcHost("toggle") }
   }
 
   Process {

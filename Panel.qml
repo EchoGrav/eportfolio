@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import QtQuick.Controls
 import qs.Commons
 import qs.Ui
 import "model/EntryDate.js" as EntryDate
@@ -25,6 +26,11 @@ Panel {
   property bool alive: true
   property string activeTab: "new"
   property string mediaDateKey: ""
+  property bool mediaPickerOpen: false
+  property string mediaReturnTab: "new"
+  property string mediaReturnDay: ""
+  property string mediaReturnMonth: ""
+  property string mediaReturnYear: ""
   property string exportName: ""
   property string exportSchool: ""
   property string exportYear: ""
@@ -181,6 +187,33 @@ Panel {
     }
   }
 
+  function _rememberPanelState() {
+    root.mediaReturnTab = root.activeTab
+    root.mediaReturnDay = root.dayText
+    root.mediaReturnMonth = root.monthText
+    root.mediaReturnYear = root.yearText
+  }
+
+  function _restorePanelState() {
+    root.activeTab = root.mediaReturnTab || "new"
+    root.dayText = root.mediaReturnDay
+    root.monthText = root.mediaReturnMonth
+    root.yearText = root.mediaReturnYear
+    root.textFocusCount = 0
+    root.controller.show()
+  }
+
+  function _openMediaDialog() {
+    if (!root.mediaPickerOpen || mediaDialog.visible) return
+    mediaDialog.open()
+  }
+
+  function _handleMediaRejected() {
+    root.mediaPickerOpen = false
+    root._restorePanelState()
+    root._clearStatus()
+  }
+
   function addMedia() {
     if (root.busy || root.addingMedia) return
     if (!root.serviceReady) {
@@ -194,12 +227,17 @@ Panel {
       return
     }
 
+    root._rememberPanelState()
     root.mediaDateKey = key
     root._clearStatus()
-    mediaDialog.open()
+    root.close()
+    root.mediaPickerOpen = true
+    mediaPickerTimer.restart()
   }
 
   function _handleMediaAccepted() {
+    root.mediaPickerOpen = false
+    root._restorePanelState()
     var selected = mediaDialog.selectedFiles || []
     var paths = []
     for (var index = 0; index < selected.length; index++) {
@@ -283,14 +321,41 @@ Panel {
 
   Component.onDestruction: root.alive = false
 
-  FileDialog {
-    id: mediaDialog
-    title: "Add media"
-    fileMode: FileDialog.OpenFiles
-    nameFilters: [
-      "Images and PDFs (*.png *.jpg *.jpeg *.jpe *.webp *.gif *.bmp *.tif *.tiff *.pdf)"
-    ]
-    onAccepted: root._handleMediaAccepted()
+  Timer {
+    id: mediaPickerTimer
+    interval: 220
+    onTriggered: root._openMediaDialog()
+  }
+
+  OverlayWindow {
+    id: mediaWindow
+    shown: root.mediaPickerOpen
+
+    Connections {
+      target: mediaWindow
+      function onContentReadyChanged() {
+        if (mediaWindow.contentReady) root._openMediaDialog()
+      }
+    }
+
+    Rectangle {
+      anchors.fill: parent
+      color: Qt.rgba(0, 0, 0, 0.45)
+    }
+
+    FileDialog {
+      id: mediaDialog
+      parentWindow: mediaWindow
+      popupType: Popup.Item
+      options: FileDialog.DontUseNativeDialog
+      title: "Add media"
+      fileMode: FileDialog.OpenFiles
+      nameFilters: [
+        "Images and PDFs (*.png *.jpg *.jpeg *.jpe *.webp *.gif *.bmp *.tif *.tiff *.pdf)"
+      ]
+      onAccepted: root._handleMediaAccepted()
+      onRejected: root._handleMediaRejected()
+    }
   }
 
   component FormField: Rectangle {
