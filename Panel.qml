@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import Quickshell
+import Quickshell.Io
 import Quickshell.Hyprland
 import qs.Commons
 import qs.Ui
@@ -27,6 +29,7 @@ Panel {
   property string activeTab: "new"
   property string mediaDateKey: ""
   property bool mediaPickerOpen: false
+  property bool mediaRulePending: false
   property var mediaKnownToplevels: []
   property int mediaFloatAttempts: 0
   property int mediaFloatSettled: 0
@@ -222,6 +225,30 @@ Panel {
     return value.indexOf("0x") === 0 ? "address:" + value : "address:0x" + value
   }
 
+  function _mediaRuleExpression() {
+    return 'hl.window_rule({ name = "eportfolio-media-picker", match = { title = "Add media" }, float = true, center = true, size = { 875, 600 } }); ' +
+      'hl.window_rule({ name = "eportfolio-portal-picker", match = { class = "xdg-desktop-portal.*" }, float = true, center = true, size = { 875, 600 } })'
+  }
+
+  function _openMediaPicker() {
+    if (!root.alive || !root.mediaPickerOpen || !root.mediaRulePending) return
+    root.mediaRulePending = false
+    mediaRuleTimer.stop()
+    mediaDialog.open()
+    mediaPickerTimer.restart()
+    mediaFloatTimer.restart()
+  }
+
+  function _installMediaWindowRule() {
+    if (!Hyprland.usingLua) {
+      root._openMediaPicker()
+      return
+    }
+    mediaRuleTimer.restart()
+    mediaRuleProcess.command = ["hyprctl", "eval", root._mediaRuleExpression()]
+    mediaRuleProcess.running = true
+  }
+
   function _floatMediaDialog() {
     if (!root.mediaPickerOpen) return false
     var windows = Hyprland.toplevels ? Hyprland.toplevels.values : []
@@ -254,6 +281,8 @@ Panel {
   function _handleMediaRejected() {
     mediaPickerTimer.stop()
     mediaFloatTimer.stop()
+    mediaRuleTimer.stop()
+    root.mediaRulePending = false
     root.mediaPickerOpen = false
     root._restorePanelState()
     root._clearStatus()
@@ -279,14 +308,15 @@ Panel {
     root.mediaFloatAttempts = 0
     root.mediaFloatSettled = 0
     root.mediaPickerOpen = true
-    mediaDialog.open()
-    mediaPickerTimer.restart()
-    mediaFloatTimer.restart()
+    root.mediaRulePending = true
+    root._installMediaWindowRule()
   }
 
   function _handleMediaAccepted() {
     mediaPickerTimer.stop()
     mediaFloatTimer.stop()
+    mediaRuleTimer.stop()
+    root.mediaRulePending = false
     root.mediaPickerOpen = false
     root._restorePanelState()
     var selected = mediaDialog.selectedFiles || []
@@ -371,6 +401,18 @@ Panel {
   }
 
   Component.onDestruction: root.alive = false
+
+  Process {
+    id: mediaRuleProcess
+    running: false
+    onExited: root._openMediaPicker()
+  }
+
+  Timer {
+    id: mediaRuleTimer
+    interval: 300
+    onTriggered: root._openMediaPicker()
+  }
 
   Timer {
     id: mediaPickerTimer

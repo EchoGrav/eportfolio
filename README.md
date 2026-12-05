@@ -31,10 +31,12 @@ Open the bar widget. The `New / Add` tab keeps the day, month and year fields
 
 `Add media` opens the default system file chooser (Nautilus via
 `xdg-desktop-portal-gtk`) and closes the plugin panel shortly after it opens.
-The plugin also applies floating mode, a `875x600` size and centered placement
-through Hyprland once the picker appears, so it cannot remain tiled. Selecting
-files reopens the plugin panel and starts the copy; cancelling also reopens the
-panel. Selected files are copied to:
+Before the picker maps, the plugin installs a Hyprland window rule for its title
+and portal class, so it spawns floating and centered at `875x600` from the first
+frame instead of appearing tiled first. A post-map fallback still enforces the
+same geometry if the rule cannot be applied. Selecting files reopens the plugin
+panel and starts the copy; cancelling also reopens the panel. Selected files are
+copied to:
 
 ```text
 ~/.local/state/eportfolio/media/YYYY-MM-DD/
