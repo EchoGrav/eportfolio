@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Dialogs
-import QtQuick.Controls
 import qs.Commons
 import qs.Ui
 import "model/EntryDate.js" as EntryDate
@@ -203,19 +202,15 @@ Panel {
     root.controller.show()
   }
 
-  function _openMediaDialog() {
-    if (!root.mediaPickerOpen || mediaDialog.visible) return
-    mediaDialog.open()
-  }
-
   function _handleMediaRejected() {
+    mediaPickerTimer.stop()
     root.mediaPickerOpen = false
     root._restorePanelState()
     root._clearStatus()
   }
 
   function addMedia() {
-    if (root.busy || root.addingMedia) return
+    if (root.busy || root.addingMedia || root.mediaPickerOpen) return
     if (!root.serviceReady) {
       root._setStatus("Service is not available.", true)
       return
@@ -230,12 +225,13 @@ Panel {
     root._rememberPanelState()
     root.mediaDateKey = key
     root._clearStatus()
-    root.close()
     root.mediaPickerOpen = true
+    mediaDialog.open()
     mediaPickerTimer.restart()
   }
 
   function _handleMediaAccepted() {
+    mediaPickerTimer.stop()
     root.mediaPickerOpen = false
     root._restorePanelState()
     var selected = mediaDialog.selectedFiles || []
@@ -324,42 +320,20 @@ Panel {
   Timer {
     id: mediaPickerTimer
     interval: 220
-    onTriggered: root._openMediaDialog()
+    onTriggered: {
+      if (root.mediaPickerOpen) root.close()
+    }
   }
 
-  OverlayWindow {
-    id: mediaWindow
-    shown: root.mediaPickerOpen
-
-    Connections {
-      target: mediaWindow
-      function onContentReadyChanged() {
-        if (mediaWindow.contentReady) root._openMediaDialog()
-      }
-    }
-
-    Rectangle {
-      anchors.fill: parent
-      color: Qt.rgba(0, 0, 0, 0.45)
-    }
-
-    Item {
-      id: mediaOverlayContent
-      anchors.fill: parent
-
-      FileDialog {
-        id: mediaDialog
-        popupType: Popup.Item
-        options: FileDialog.DontUseNativeDialog
-        title: "Add media"
-        fileMode: FileDialog.OpenFiles
-        nameFilters: [
-          "Images and PDFs (*.png *.jpg *.jpeg *.jpe *.webp *.gif *.bmp *.tif *.tiff *.pdf)"
-        ]
-        onAccepted: root._handleMediaAccepted()
-        onRejected: root._handleMediaRejected()
-      }
-    }
+  FileDialog {
+    id: mediaDialog
+    title: "Add media"
+    fileMode: FileDialog.OpenFiles
+    nameFilters: [
+      "Images and PDFs (*.png *.jpg *.jpeg *.jpe *.webp *.gif *.bmp *.tif *.tiff *.pdf)"
+    ]
+    onAccepted: root._handleMediaAccepted()
+    onRejected: root._handleMediaRejected()
   }
 
   component FormField: Rectangle {

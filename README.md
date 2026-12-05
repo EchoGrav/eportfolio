@@ -29,10 +29,11 @@ Open the bar widget. The `New / Add` tab keeps the day, month and year fields
 `~/.local/state/eportfolio/entries/YYYY-MM-DD.md` if needed and opens it with
 `omawrite`. Existing files are opened without truncation.
 
-`Add media` closes the plugin panel and opens a centered, floating file chooser
-over a dimmed full-screen overlay. The chooser uses the non-native Qt dialog, so
-it is not tiled by Hyprland. Selecting files reopens the plugin panel and starts
-the copy; cancelling also reopens the panel. Selected files are copied to:
+`Add media` opens the default system file chooser (Nautilus via
+`xdg-desktop-portal-gtk`) and closes the plugin panel shortly after it opens.
+Omarchy's default Hyprland rules float and center portal dialogs, so the picker
+is not tiled. Selecting files reopens the plugin panel and starts the copy;
+cancelling also reopens the panel. Selected files are copied to:
 
 ```text
 ~/.local/state/eportfolio/media/YYYY-MM-DD/
