@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import Quickshell.Hyprland
 import qs.Commons
 import qs.Ui
 import "model/EntryDate.js" as EntryDate
@@ -26,6 +27,8 @@ Panel {
   property string activeTab: "new"
   property string mediaDateKey: ""
   property bool mediaPickerOpen: false
+  property var mediaKnownToplevels: []
+  property int mediaFloatAttempts: 0
   property string mediaReturnTab: "new"
   property string mediaReturnDay: ""
   property string mediaReturnMonth: ""
@@ -202,8 +205,47 @@ Panel {
     root.controller.show()
   }
 
+  function _toplevelAddresses() {
+    var addresses = []
+    var windows = Hyprland.toplevels ? Hyprland.toplevels.values : []
+    for (var index = 0; index < windows.length; index++) {
+      var address = String(windows[index].address || "")
+      if (address !== "") addresses.push(address)
+    }
+    return addresses
+  }
+
+  function _floatMediaDialog() {
+    if (!root.mediaPickerOpen) return false
+    var windows = Hyprland.toplevels ? Hyprland.toplevels.values : []
+    for (var index = 0; index < windows.length; index++) {
+      var client = windows[index]
+      var address = String(client.address || "")
+      if (address === "") continue
+      var ipc = client.lastIpcObject || {}
+      var title = String(client.title || ipc.title || "")
+      var className = String(ipc.class || "").toLowerCase()
+      var known = root.mediaKnownToplevels.indexOf(address) >= 0
+      var portalWindow = className.indexOf("xdg-desktop-portal") >= 0 || className.indexOf("nautilus") >= 0
+      if (title.indexOf("Add media") < 0 && (known || !portalWindow)) continue
+      var target = "address:" + address
+      if (Hyprland.usingLua) {
+        Hyprland.dispatch('hl.dsp.window.float({ action = "on", window = "' + target + '" })')
+        Hyprland.dispatch('hl.dsp.window.resize({ x = 875, y = 600, relative = false, window = "' + target + '" })')
+        Hyprland.dispatch('hl.dsp.window.center({ window = "' + target + '" })')
+      } else {
+        Hyprland.dispatch("setfloating " + target)
+        Hyprland.dispatch("resizeactive exact 875 600")
+        Hyprland.dispatch("centerwindow")
+      }
+      return true
+    }
+    return false
+  }
+
   function _handleMediaRejected() {
     mediaPickerTimer.stop()
+    mediaFloatTimer.stop()
     root.mediaPickerOpen = false
     root._restorePanelState()
     root._clearStatus()
@@ -225,13 +267,17 @@ Panel {
     root._rememberPanelState()
     root.mediaDateKey = key
     root._clearStatus()
+    root.mediaKnownToplevels = root._toplevelAddresses()
+    root.mediaFloatAttempts = 0
     root.mediaPickerOpen = true
     mediaDialog.open()
     mediaPickerTimer.restart()
+    mediaFloatTimer.restart()
   }
 
   function _handleMediaAccepted() {
     mediaPickerTimer.stop()
+    mediaFloatTimer.stop()
     root.mediaPickerOpen = false
     root._restorePanelState()
     var selected = mediaDialog.selectedFiles || []
@@ -322,6 +368,24 @@ Panel {
     interval: 220
     onTriggered: {
       if (root.mediaPickerOpen) root.close()
+    }
+  }
+
+  Timer {
+    id: mediaFloatTimer
+    interval: 100
+    repeat: true
+    onTriggered: {
+      if (!root.mediaPickerOpen) {
+        stop()
+        return
+      }
+      root.mediaFloatAttempts += 1
+      if (root._floatMediaDialog() && !root.opened) {
+        stop()
+        return
+      }
+      if (root.mediaFloatAttempts >= 50) stop()
     }
   }
 
