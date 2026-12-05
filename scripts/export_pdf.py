@@ -121,7 +121,7 @@ PDF_CONFIG: dict[str, Any] = {
             "weight": "entry_regular",
         },
         "media": {
-            "x": 78,
+            "x": 57.25,
             "y": 54,
             "width": 481,
             "height": 681,

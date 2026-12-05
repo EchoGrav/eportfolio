@@ -282,11 +282,11 @@ Item {
   ShellIpc {
     target: "io.github.echograv.eportfolio"
 
-    function open(): void { root._callIpcHost("open") }
-    function close(): void { root._callIpcHost("close") }
-    function show(): void { root._callIpcHost("open") }
-    function hide(): void { root._callIpcHost("close") }
-    function toggle(): void { root._callIpcHost("toggle") }
+    function open() { root._callIpcHost("open") }
+    function close() { root._callIpcHost("close") }
+    function show() { root._callIpcHost("open") }
+    function hide() { root._callIpcHost("close") }
+    function toggle() { root._callIpcHost("toggle") }
   }
 
   Process {

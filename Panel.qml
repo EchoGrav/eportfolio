@@ -343,18 +343,22 @@ Panel {
       color: Qt.rgba(0, 0, 0, 0.45)
     }
 
-    FileDialog {
-      id: mediaDialog
-      parentWindow: mediaWindow
-      popupType: Popup.Item
-      options: FileDialog.DontUseNativeDialog
-      title: "Add media"
-      fileMode: FileDialog.OpenFiles
-      nameFilters: [
-        "Images and PDFs (*.png *.jpg *.jpeg *.jpe *.webp *.gif *.bmp *.tif *.tiff *.pdf)"
-      ]
-      onAccepted: root._handleMediaAccepted()
-      onRejected: root._handleMediaRejected()
+    Item {
+      id: mediaOverlayContent
+      anchors.fill: parent
+
+      FileDialog {
+        id: mediaDialog
+        popupType: Popup.Item
+        options: FileDialog.DontUseNativeDialog
+        title: "Add media"
+        fileMode: FileDialog.OpenFiles
+        nameFilters: [
+          "Images and PDFs (*.png *.jpg *.jpeg *.jpe *.webp *.gif *.bmp *.tif *.tiff *.pdf)"
+        ]
+        onAccepted: root._handleMediaAccepted()
+        onRejected: root._handleMediaRejected()
+      }
     }
   }
 

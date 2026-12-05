@@ -74,8 +74,9 @@ third page is currently unused. The cover title is part of the template, so no
 fallback title is drawn.
 
 Cover text is fitted and ellipsized inside the available boundary. Entry text
-uses a fixed content box that extends low on the page. Media is scaled to fit
-the full-width content box without crossing the gold decorations.
+uses a fixed content box that extends low on the page. Media is scaled to fit a
+centered content box with equal left/right spacing and does not cross the gold
+decorations.
 
 ### Settings JSON
 
