@@ -29,6 +29,7 @@ Panel {
   property bool mediaPickerOpen: false
   property var mediaKnownToplevels: []
   property int mediaFloatAttempts: 0
+  property int mediaFloatSettled: 0
   property string mediaReturnTab: "new"
   property string mediaReturnDay: ""
   property string mediaReturnMonth: ""
@@ -215,6 +216,12 @@ Panel {
     return addresses
   }
 
+  function _windowSelector(address) {
+    var value = String(address || "")
+    if (value === "") return ""
+    return value.indexOf("0x") === 0 ? "address:" + value : "address:0x" + value
+  }
+
   function _floatMediaDialog() {
     if (!root.mediaPickerOpen) return false
     var windows = Hyprland.toplevels ? Hyprland.toplevels.values : []
@@ -228,7 +235,8 @@ Panel {
       var known = root.mediaKnownToplevels.indexOf(address) >= 0
       var portalWindow = className.indexOf("xdg-desktop-portal") >= 0 || className.indexOf("nautilus") >= 0
       if (title.indexOf("Add media") < 0 && (known || !portalWindow)) continue
-      var target = "address:" + address
+      var target = root._windowSelector(address)
+      if (target === "") continue
       if (Hyprland.usingLua) {
         Hyprland.dispatch('hl.dsp.window.float({ action = "on", window = "' + target + '" })')
         Hyprland.dispatch('hl.dsp.window.resize({ x = 875, y = 600, relative = false, window = "' + target + '" })')
@@ -269,6 +277,7 @@ Panel {
     root._clearStatus()
     root.mediaKnownToplevels = root._toplevelAddresses()
     root.mediaFloatAttempts = 0
+    root.mediaFloatSettled = 0
     root.mediaPickerOpen = true
     mediaDialog.open()
     mediaPickerTimer.restart()
@@ -381,8 +390,11 @@ Panel {
         return
       }
       root.mediaFloatAttempts += 1
-      if (root._floatMediaDialog() && !root.opened) {
-        stop()
+      if (root._floatMediaDialog()) {
+        if (!root.opened) {
+          root.mediaFloatSettled += 1
+          if (root.mediaFloatSettled >= 2) stop()
+        }
         return
       }
       if (root.mediaFloatAttempts >= 50) stop()
