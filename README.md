@@ -1,91 +1,108 @@
 # ePortfolio
 
-An Omarchy/Quickshell plugin for dated portfolio entries:
+An Omarchy bar plugin for dated portfolio entries. It creates or opens daily
+Markdown files, attaches images and PDFs to a selected date, stores cover
+details, and exports everything as a paginated PDF using a bundled template.
 
-- create or change a dated Markdown entry and open it in `omawrite`
-- attach images and PDFs to the selected date
-- edit cover details and the export file name in the Export tab
-- export all entries and media as a paginated PDF from the bundled template
+## Install
 
-## Requirements
+Install the plugin from the public repository and enable it:
 
-- Omarchy with Quickshell and Qt Quick Dialogs
-- `omawrite` in `PATH` for opening entries
-- `xdg-open` for opening the settings JSON
-- `python3` with the packages in `scripts/requirements.txt` for PDF export
+```sh
+omarchy plugin add https://github.com/EchoGrav/eportfolio.git --enable
+```
 
-Install the export dependencies:
+Install the PDF dependencies inside the installed plugin directory:
 
-```bash
-python3 -m pip install --user -r scripts/requirements.txt
+```sh
+PLUGIN_DIR="$HOME/.config/omarchy/plugins/io.github.echograv.eportfolio"
+python3 -m pip install --user -r "$PLUGIN_DIR/scripts/requirements.txt"
+```
+
+Place the widget in the bar if it is not shown automatically:
+
+```sh
+omarchy bar move io.github.echograv.eportfolio --section right
+```
+
+After a manual file copy, discover the plugin again:
+
+```sh
+omarchy-shell shell rescanPlugins
 ```
 
 ## Usage
 
+Click the ePortfolio icon to open the panel. The panel has two tabs.
+
 ### New / Add
 
-Open the bar widget. The `New / Add` tab keeps the day, month and year fields
-(default: today). `Create & open` creates
-`~/.local/state/eportfolio/entries/YYYY-MM-DD.md` if needed and opens it with
-`omawrite`. Existing files are opened without truncation.
+The date fields default to today. `Create & open` creates
+`~/.local/state/eportfolio/entries/YYYY-MM-DD.md` if it does not exist and
+opens it with `omawrite`. Existing files are opened without truncation.
 
-`Add media` opens the default system file chooser (Nautilus via
-`xdg-desktop-portal-gtk`) and closes the plugin panel shortly after it opens.
-Before the picker maps, the plugin installs a Hyprland window rule for its title
-and portal class, so it spawns floating and centered at `875x600` from the first
-frame instead of appearing tiled first. A post-map fallback still enforces the
-same geometry if the rule cannot be applied. Selecting files reopens the plugin
-panel and starts the copy; cancelling also reopens the panel. Selected files are
-copied to:
+`Add media` opens the native system file chooser with multi-selection. Selected
+images and PDFs are copied to:
 
 ```text
 ~/.local/state/eportfolio/media/YYYY-MM-DD/
 ```
 
-The date is the one selected when the chooser is opened. Original file names
-are kept. Images and PDFs are supported; other file types are rejected before
-they are copied so a stray file cannot break the export.
+The date used is the one selected when the chooser was opened. Original file
+names are preserved. Unsupported file types are rejected before copying.
+
+Before the chooser maps, the plugin installs a Hyprland window rule for the
+picker title and portal class, so it opens floating and centered at `875x600`
+from the first frame. A post-map fallback enforces the same geometry if the
+pre-map rule cannot be applied. After accepting or cancelling, the ePortfolio
+panel reopens on the previous tab and date.
 
 ### Export
 
-The `Export` tab edits the cover data and output settings. Values are written
-to `~/.local/state/eportfolio/settings.json` automatically when a field loses
-focus or before an export starts.
-
-Fields:
+The `Export` tab edits the cover fields and output settings:
 
 - name, school, year, class, subject
 - export folder, default `~/Documents/`
 - file name, default `ePortfolio-{date}.pdf`
 
-Cover fields are optional: if they are left empty, the export still runs and
-simply omits those values from the cover. `{date}` is replaced with the export
-day as `YYYY-MM-DD`. If no `.pdf` suffix is present, it is added.
+Cover fields are optional. Empty fields are omitted from the rendered cover.
+`{date}` is replaced with the export day as `YYYY-MM-DD`; `.pdf` is appended if
+the name has no PDF suffix.
 
-The exporter reads all `entries/YYYY-MM-DD.md` files and all media folders
-from `~/.local/state/eportfolio/`. Dates are sorted ascending. For each date the
-text pages come first, then that date's media pages. Media from a date without
-a Markdown entry is still exported.
+The exporter reads every valid `entries/YYYY-MM-DD.md` file and every valid
+media date folder. Dates are sorted ascending. Text pages come first for each
+date, followed by that date's media pages. A date with media but no Markdown
+entry is still exported.
 
-Text pages carry `DD.MM.YYYY` on every page. If a day needs more than one text
-page, the header becomes `DD.MM.YYYY (current/total)`. Media pages use
-`Media DD.MM.YYYY (current/total)`; the counter is omitted when there is only
-one page. A selected PDF contributes one output page per source page.
+Text pages show `DD.MM.YYYY`; continuation pages add `(current/total)`. Media
+pages show `Media DD.MM.YYYY (current/total)` with the counter omitted for a
+single page. A selected PDF contributes one output page per source page.
 
-The template is the bundled three-page A4 file `ePortfolioTemplate.pdf`. Page 1
-is the cover; page 2 is used as the background for text and media pages. The
-third page is currently unused. The cover title is part of the template, so no
-fallback title is drawn.
+The bundled `ePortfolioTemplate.pdf` supplies the cover and the background for
+text and media pages. Fonts are bundled in `fonts/` (Barlow Condensed and
+Outfit, with OFL licenses), so export works offline. The exporter still accepts
+matching fonts from a ZIP or system font directories, and falls back to
+Helvetica.
 
-Cover text is fitted and ellipsized inside the available boundary. Entry text
-uses a fixed content box that extends low on the page. Media is scaled to fit a
-centered content box with equal left/right spacing and does not cross the gold
-decorations.
+## Dependencies
 
-### Settings JSON
+- Omarchy 4.5 / 4.6+ with Quickshell and Qt Quick Dialogs
+- `omawrite` for creating and opening entries
+- `xdg-open` for opening the settings JSON
+- Python 3.10+ with `reportlab>=4.0`, `pypdf>=4.0` and `pillow>=10.0`
+- A desktop file chooser, normally `xdg-desktop-portal-gtk` on Omarchy
+- Hyprland for the pre-map picker window rule; the plugin still has a post-map
+  geometry fallback
 
-The gear icon opens the user settings. These values are also the persisted
-state of the Export tab:
+## Configure
+
+The plugin stores user settings in:
+
+```text
+~/.local/state/eportfolio/settings.json
+```
+
+The settings format is:
 
 ```json
 {
@@ -102,22 +119,20 @@ state of the Export tab:
 }
 ```
 
-`conf/settings.json` in the plugin directory is only the default copied to the
-state directory on first use. The `cover` object is not legacy profile data; it
-is where the Export tab stores its cover fields. `destination` is expanded
-with `~`; if it is missing or not writable, the exporter falls back to
-`~/Documents/`.
+`conf/settings.json` in the plugin directory is only the initial default copied
+to the state directory on first use. `destination` is expanded with `~`; if it
+is missing or not writable, export falls back to `~/Documents/`.
 
-### Fonts
+Move the bar widget with:
 
-Barlow Condensed (Regular/Bold) and Outfit (Regular/Bold) are bundled in
-`fonts/`, including their OFL licenses. PDF export is fully offline and needs no
-font ZIP, download or manual extraction. The exporter still accepts matching
-fonts from a ZIP in the plugin root or `fonts/`, from `~/Downloads`, or from
-system font directories. Helvetica is used as a fallback.
+```sh
+omarchy bar move io.github.echograv.eportfolio --section right
+```
 
-All layout coordinates, sizes, colours, boundaries and media settings live in
-`PDF_CONFIG` in `scripts/export_pdf.py`.
+Valid sections are `left`, `centerBegin`, `center`, `centerEnd`, `tray` and
+`right`. The plugin also supports vertical and transparent bars; it uses the
+host bar foreground instead of a fixed color and sizes the icon for both bar
+orientations.
 
 ## Data storage
 
@@ -129,57 +144,117 @@ All layout coordinates, sizes, colours, boundaries and media settings live in
 └── media/
     └── YYYY-MM-DD/
         ├── image.png
-        └── slides.pdf
+        └── document.pdf
 ```
 
-Only Markdown files whose name is a valid ISO date are exported. Media folders
-whose name is not a valid ISO date are ignored.
+Only Markdown files with a valid ISO date name are exported. Media folders
+whose names are not valid ISO dates are ignored.
 
-On startup the service moves root-level dated Markdown files into `entries/`
-and archives state from older plugin versions. Legacy `profile.json`,
+On startup the service moves root-level dated Markdown files into `entries/`.
+State from older plugin versions is archived to
+`~/.local/state/eportfolio-legacy-<timestamp>/`. Legacy `profile.json`,
 `schedule.json`, `config.json`, `subjects.json`, `export.html`, `days/`,
-`journal/` and `attachments/` are moved to
-`~/.local/state/eportfolio-legacy-<timestamp>/`. Cover values from
-`profile.json` are copied into empty `cover` fields in `settings.json` first.
-Legacy `days/` and `journal/` JSON is archived, not converted. Nothing is
+`journal/` and `attachments/` are archived, not converted. Cover values from
+`profile.json` are copied into empty `cover` fields before archiving. Nothing is
 deleted automatically.
 
-## Testing
+## Remove
 
-Container checks (unit, syntax, manifest/QML contracts, smart quotes, QML lint):
+Remove the plugin:
 
-```bash
+```sh
+omarchy plugin remove io.github.echograv.eportfolio
+```
+
+The data directory is intentionally kept. Remove it separately if the entries,
+media and settings are no longer needed:
+
+```sh
+rm -rf "$HOME/.local/state/eportfolio"
+```
+
+Back up the directory first if the portfolio must be preserved.
+
+## Compatibility
+
+This release targets Omarchy 4.5 / 4.6+ and Qt 6.12:
+
+- `qs.Commons` is imported as `Commons`, and every color reference uses
+  `Commons.Color.*`. This avoids Qt 6.12's `QtQuick.Color` shadowing bare
+  `Color`.
+- The panel and bar widget use `root.barForeground` /
+  `bar.barForeground` so transparent bars and themes work.
+- The bar widget reads `root.vertical` and `root.barSize`; horizontal and
+  vertical bars use the correct implicit width and height.
+- The manifest uses only supported kinds and the valid `right` default section.
+
+## Development
+
+Run the container-safe checks:
+
+```sh
 bash tests/run-container-tests.sh
 ```
 
-Host checks additionally run the Python PDF and state migration tests:
+Run the full local pipeline, including the PDF and state-migration tests:
 
-```bash
+```sh
 bash tests/run-host-tests.sh
 ```
 
-Manual checks still needed:
+Validate the installed plugin against the running Omarchy shell:
 
-- `omawrite` opens or creates the selected date's file.
-- The Qt file chooser opens with multi-selection and copies files into the
+```sh
+tools/validate-plugin.sh
+```
+
+This runs `omarchy plugin validate`, `qmllint` against `$OMARCHY_PATH/shell`,
+rescans plugins, and prints `omarchy plugin list --json`.
+
+Only runtime files belong in the active plugin directory. Synchronize them with
+the allowlist script instead of copying the whole repository:
+
+```sh
+tools/sync-plugin.sh
+```
+
+The script syncs `manifest.json`, the three QML entry files, `README.md`,
+`LICENSE`, the PDF template, `conf/`, `fonts/`, `model/` and `scripts/`. It
+removes stale files from the destination. Development-only files such as
+`tests/`, `tools/`, `AGENTS.md`, `KNOWLEDGE.md`, `TESTPLAN.md`, `d/`,
+`Dockerfile`, `compose.yaml`, `opencode.json`, `.env`, cached Python files and
+local font/reference archives are not synchronized. An existing `.git`
+directory in the destination is preserved for plugin updates.
+
+## Testing
+
+Container checks cover date validation, Node syntax, the manifest and QML
+contracts, repository layout, smart quotes and QML lint. Host checks add PDF
+export, media merging, bundled fonts and state migration.
+
+Manual host checks still needed:
+
+- `omawrite` creates or opens the selected date's entry.
+- The native file chooser opens with multi-selection and copies files into the
   matching date folder.
 - The Export tab saves cover fields, destination and file name.
-- Short, multiline and long entries export with headers and counters.
-- Media pages follow the correct date's text pages and stay inside the gold
-  boundary.
-- PDF media contributes all source pages; images scale without overflow.
-- Panel/bar layout, focus and the file chooser work in a real Quickshell session.
+- Exports of short, multiline and long entries have correct headers, counters
+  and page order.
+- Vertical and transparent bars render the icon and panel correctly.
+- Panel/bar focus and the file chooser work in a real Quickshell session.
 
 ## Known limitations
 
-- The container has no Quickshell runtime or `omawrite`; UI and file-chooser
-  behavior remain host-only checks.
-- No italic Outfit file is bundled; the date header uses Outfit Bold plus a
+- The development container has no Quickshell, `omawrite`, `omarchy` or
+  `omarchy-shell`; live UI, plugin discovery and window-rule behavior remain
+  host-only checks.
+- PDF export requires the Python packages listed in
+  `scripts/requirements.txt`.
+- Bundled Outfit has no italic file; date headers use Outfit Bold with a
   synthetic skew.
 - PDF media pages are merged as vector pages. Images are embedded through
   ReportLab/Pillow. Unsupported media formats are rejected before copying.
-- PDF export requires `python3` with ReportLab, pypdf and Pillow installed.
 
 ## License
 
-MIT
+MIT. See `LICENSE`.

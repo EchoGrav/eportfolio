@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 BarWidget {
@@ -61,8 +62,8 @@ BarWidget {
     if (panelLoader.item) panelLoader.item.toggle()
   }
 
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  implicitWidth: root.vertical ? root.barSize : button.implicitWidth
+  implicitHeight: root.vertical ? button.implicitHeight : root.barSize
 
   onBarChanged: {
     root.refreshService()
@@ -103,8 +104,8 @@ BarWidget {
     text: root.iconGlyph
     slotSize: Style.bar.iconSlot
     active: root.opened
-    activeColor: Color.accent
-    foreground: root.bar ? root.bar.foreground : Color.foreground
+    activeColor: Commons.Color.accent
+    foreground: root.bar ? root.bar.barForeground : Commons.Color.foreground
     tooltipText: "ePortfolio"
 
     onPressed: function(mouseButton) {

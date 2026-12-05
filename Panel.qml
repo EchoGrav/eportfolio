@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "model/EntryDate.js" as EntryDate
 
@@ -46,7 +47,7 @@ Panel {
   property string exportFilename: "ePortfolio-{date}.pdf"
   property bool settingsFieldsLoaded: false
 
-  readonly property color contentForeground: bar ? bar.foreground : Color.foreground
+  readonly property color contentForeground: root.barForeground
   readonly property color secondaryForeground: Qt.darker(contentForeground, 1.35)
   readonly property color tertiaryForeground: Qt.darker(contentForeground, 1.45)
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
@@ -533,7 +534,7 @@ Panel {
     color: !button.enabled
       ? Qt.alpha(root.contentForeground, 0.04)
       : button.primary
-        ? Qt.alpha(Color.accent, Style.selectedFillAlpha)
+        ? Qt.alpha(Commons.Color.accent, Style.selectedFillAlpha)
         : Qt.alpha(root.contentForeground, 0.07)
     border.width: button.primary ? 0 : 1
     border.color: Qt.alpha(root.contentForeground, 0.16)
@@ -547,7 +548,7 @@ Panel {
         text: button.iconText
         color: !button.enabled
           ? root.tertiaryForeground
-          : button.primary ? Color.accent : root.contentForeground
+          : button.primary ? Commons.Color.accent : root.contentForeground
         font.family: root.contentFontFamily
         font.pixelSize: Style.font.bodySmall
       }
@@ -556,7 +557,7 @@ Panel {
         text: button.label
         color: !button.enabled
           ? root.tertiaryForeground
-          : button.primary ? Color.accent : root.contentForeground
+          : button.primary ? Commons.Color.accent : root.contentForeground
         font.family: root.contentFontFamily
         font.pixelSize: Style.font.bodySmall
         font.bold: button.primary
@@ -580,17 +581,17 @@ Panel {
     implicitHeight: Style.space(32)
     radius: Style.cornerRadius
     color: tab.active
-      ? Qt.alpha(Color.accent, Style.selectedFillAlpha)
+      ? Qt.alpha(Commons.Color.accent, Style.selectedFillAlpha)
       : Qt.alpha(root.contentForeground, 0.04)
     border.width: 1
     border.color: tab.active
-      ? Qt.alpha(Color.accent, 0.42)
+      ? Qt.alpha(Commons.Color.accent, 0.42)
       : Qt.alpha(root.contentForeground, 0.10)
 
     Text {
       anchors.centerIn: parent
       text: tab.label
-      color: tab.active ? Color.accent : root.secondaryForeground
+      color: tab.active ? Commons.Color.accent : root.secondaryForeground
       font.family: root.contentFontFamily
       font.pixelSize: Style.font.bodySmall
       font.bold: tab.active
@@ -984,7 +985,7 @@ Panel {
           width: parent.width
           visible: root.statusText !== ""
           text: root.statusText
-          color: root.statusIsError ? Color.urgent : root.secondaryForeground
+          color: root.statusIsError ? Commons.Color.urgent : root.secondaryForeground
           font.family: root.contentFontFamily
           font.pixelSize: Style.font.caption
           wrapMode: Text.Wrap
