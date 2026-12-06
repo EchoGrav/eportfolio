@@ -4,6 +4,12 @@ An Omarchy bar plugin for dated portfolio entries. It creates or opens daily
 Markdown files, attaches images and PDFs to a selected date, stores cover
 details, and exports everything as a paginated PDF using a bundled template.
 
+## Preview
+
+![New / Add tab](preview.png)
+
+![Export tab](preview-export.png)
+
 ## Install
 
 Install the plugin from the public repository and enable it:
@@ -188,66 +194,8 @@ This release targets Omarchy 4.5 / 4.6+ and Qt 6.12:
   vertical bars use the correct implicit width and height.
 - The manifest uses only supported kinds and the valid `right` default section.
 
-## Development
-
-Run the container-safe checks:
-
-```sh
-bash tests/run-container-tests.sh
-```
-
-Run the full local pipeline, including the PDF and state-migration tests:
-
-```sh
-bash tests/run-host-tests.sh
-```
-
-Validate the installed plugin against the running Omarchy shell:
-
-```sh
-tools/validate-plugin.sh
-```
-
-This runs `omarchy plugin validate`, `qmllint` against `$OMARCHY_PATH/shell`,
-rescans plugins, and prints `omarchy plugin list --json`.
-
-Only runtime files belong in the active plugin directory. Synchronize them with
-the allowlist script instead of copying the whole repository:
-
-```sh
-tools/sync-plugin.sh
-```
-
-The script syncs `manifest.json`, the three QML entry files, `README.md`,
-`LICENSE`, the PDF template, `conf/`, `fonts/`, `model/` and `scripts/`. It
-removes stale files from the destination. Development-only files such as
-`tests/`, `tools/`, `AGENTS.md`, `KNOWLEDGE.md`, `TESTPLAN.md`, `d/`,
-`Dockerfile`, `compose.yaml`, `opencode.json`, `.env`, cached Python files and
-local font/reference archives are not synchronized. An existing `.git`
-directory in the destination is preserved for plugin updates.
-
-## Testing
-
-Container checks cover date validation, Node syntax, the manifest and QML
-contracts, repository layout, smart quotes and QML lint. Host checks add PDF
-export, media merging, bundled fonts and state migration.
-
-Manual host checks still needed:
-
-- `omawrite` creates or opens the selected date's entry.
-- The native file chooser opens with multi-selection and copies files into the
-  matching date folder.
-- The Export tab saves cover fields, destination and file name.
-- Exports of short, multiline and long entries have correct headers, counters
-  and page order.
-- Vertical and transparent bars render the icon and panel correctly.
-- Panel/bar focus and the file chooser work in a real Quickshell session.
-
 ## Known limitations
 
-- The development container has no Quickshell, `omawrite`, `omarchy` or
-  `omarchy-shell`; live UI, plugin discovery and window-rule behavior remain
-  host-only checks.
 - PDF export requires the Python packages listed in
   `scripts/requirements.txt`.
 - Bundled Outfit has no italic file; date headers use Outfit Bold with a
