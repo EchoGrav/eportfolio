@@ -14,38 +14,38 @@ details, and exports everything as a paginated PDF using a bundled template.
 
 ### Requirements
 
-ePortfolio runs inside the Omarchy Quickshell session. The exact tested runtime
-and the purpose of each dependency:
+ePortfolio runs inside the Omarchy Quickshell session. Versions below are the
+current Arch/Omarchy package versions at the time of writing.
 
-| Dependency | Exact version / package | Needed for |
-| --- | --- | --- |
-| Omarchy | 4.5 or 4.6+ | Plugin API, `qs.Commons`, `qs.Ui`, `omarchy` CLI |
-| Qt | `6.12.1` (`qt6-base 6.12.1-1`, `qt6-declarative 6.12.1-1`) | Qt Quick, layouts and dialogs |
-| Quickshell | `0.3.1` (`quickshell`) | `Quickshell`, `Quickshell.Io`, `Quickshell.Hyprland` |
-| Hyprland | `hyprland`, including `hyprctl` | Floating/centered media picker |
-| omawrite | `omawrite` | Create and open Markdown entries |
-| xdg-utils | `1.2.1-2`, including `xdg-open` | Open the settings JSON |
-| xdg-desktop-portal-gtk | `xdg-desktop-portal-gtk` | Native media file chooser |
-| POSIX shell + coreutils | `sh`, `cp`, `mkdir`, `touch`, `test` | State, entry and media handling |
-| Python | `3.14.10` tested, `3.10+` minimum | PDF export and state migration |
-| pip | `26.2.2` tested | Install the pinned PDF packages |
-| ReportLab | `5.1.2` | PDF layout, fonts and page merging |
-| pypdf | `7.2.0` | Read and merge existing PDFs |
-| Pillow | `13.0.0` | Image decoding and PDF embedding |
-| charset-normalizer | `3.5.1` | Transitive ReportLab dependency |
+| Dependency | Exact version / package | Preinstalled in Omarchy? | Needed for |
+| --- | --- | --- | --- |
+| Omarchy | 4.5 or 4.6+ | Yes, host system | Plugin API, `qs.Commons`, `qs.Ui`, `omarchy` CLI |
+| Qt | `6.12.1` (`qt6-base 6.12.1-1`, `qt6-declarative 6.12.1-1`) | Yes | Qt Quick, layouts and dialogs |
+| Quickshell | `0.3.2-1` (`quickshell`) | Yes | `Quickshell`, `Quickshell.Io`, `Quickshell.Hyprland` |
+| Hyprland | `0.57.2-2` (`hyprland`), including `hyprctl` | Yes | Floating/centered media picker |
+| omawrite | `omawrite` | Yes | Create and open Markdown entries |
+| xdg-utils | `1.2.1-2`, including `xdg-open` | Yes, via `chromium` | Open the settings JSON |
+| xdg-desktop-portal | `1.22.1-2` | Yes | Portal service for the file chooser |
+| xdg-desktop-portal-gtk | `1.15.3-2` | Yes | Native media file chooser |
+| POSIX shell + coreutils | `sh`, `cp`, `mkdir`, `touch`, `test` | Yes, via `base` | State, entry and media handling |
+| Python | `3.14.10-1` | Yes, via `python-gobject` | PDF export and state migration |
+| pip | `26.2.2-1` | No, only for the optional pip install | Install the pinned PDF packages |
+| ReportLab | `5.1.2-1` | No, install manually | PDF layout, fonts and page merging |
+| pypdf | `7.2.0-1` | No, install manually | Read and merge existing PDFs |
+| Pillow | `13.0.0-1` | No, install manually | Image decoding and PDF embedding |
+| charset-normalizer | `3.5.1-1` | No, installed automatically with ReportLab | Transitive ReportLab dependency |
 
-Pillow must include JPEG, PNG, WebP, GIF, BMP and TIFF codecs; Arch's
-`python-pillow` package includes them.
-
-Install the Arch/Omarchy packages:
+All required runtime system packages in the table are preinstalled. The only
+required manual additions are the three PDF Python packages:
 
 ```sh
-sudo pacman -S --needed \
-  hyprland omawrite quickshell \
-  qt6-base qt6-declarative \
-  xdg-utils xdg-desktop-portal xdg-desktop-portal-gtk \
-  python python-pip
+sudo pacman -S --needed python-reportlab python-pypdf python-pillow
 ```
+
+`python-charset-normalizer` is installed automatically as a dependency of
+ReportLab. Pillow must include JPEG, PNG, WebP, GIF, BMP and TIFF codecs; Arch's
+`python-pillow` package includes them, and `libwebp` is already present through
+Chromium.
 
 Install the plugin from the public repository and enable it:
 
@@ -53,9 +53,11 @@ Install the plugin from the public repository and enable it:
 omarchy plugin add https://github.com/EchoGrav/eportfolio.git --enable
 ```
 
-Install the pinned Python packages inside the installed plugin directory:
+If you prefer pip over the Arch packages instead, install pip and the pinned
+requirements:
 
 ```sh
+sudo pacman -S --needed python-pip
 PLUGIN_DIR="$HOME/.config/omarchy/plugins/io.github.echograv.eportfolio"
 python3 -m pip install --user -r "$PLUGIN_DIR/scripts/requirements.txt"
 ```
