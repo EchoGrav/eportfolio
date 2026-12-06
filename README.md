@@ -12,13 +12,48 @@ details, and exports everything as a paginated PDF using a bundled template.
 
 ## Install
 
+### Requirements
+
+ePortfolio runs inside the Omarchy Quickshell session. The exact tested runtime
+and the purpose of each dependency:
+
+| Dependency | Exact version / package | Needed for |
+| --- | --- | --- |
+| Omarchy | 4.5 or 4.6+ | Plugin API, `qs.Commons`, `qs.Ui`, `omarchy` CLI |
+| Qt | `6.12.1` (`qt6-base 6.12.1-1`, `qt6-declarative 6.12.1-1`) | Qt Quick, layouts and dialogs |
+| Quickshell | `0.3.1` (`quickshell`) | `Quickshell`, `Quickshell.Io`, `Quickshell.Hyprland` |
+| Hyprland | `hyprland`, including `hyprctl` | Floating/centered media picker |
+| omawrite | `omawrite` | Create and open Markdown entries |
+| xdg-utils | `1.2.1-2`, including `xdg-open` | Open the settings JSON |
+| xdg-desktop-portal-gtk | `xdg-desktop-portal-gtk` | Native media file chooser |
+| POSIX shell + coreutils | `sh`, `cp`, `mkdir`, `touch`, `test` | State, entry and media handling |
+| Python | `3.14.10` tested, `3.10+` minimum | PDF export and state migration |
+| pip | `26.2.2` tested | Install the pinned PDF packages |
+| ReportLab | `5.1.2` | PDF layout, fonts and page merging |
+| pypdf | `7.2.0` | Read and merge existing PDFs |
+| Pillow | `13.0.0` | Image decoding and PDF embedding |
+| charset-normalizer | `3.5.1` | Transitive ReportLab dependency |
+
+Pillow must include JPEG, PNG, WebP, GIF, BMP and TIFF codecs; Arch's
+`python-pillow` package includes them.
+
+Install the Arch/Omarchy packages:
+
+```sh
+sudo pacman -S --needed \
+  hyprland omawrite quickshell \
+  qt6-base qt6-declarative \
+  xdg-utils xdg-desktop-portal xdg-desktop-portal-gtk \
+  python python-pip
+```
+
 Install the plugin from the public repository and enable it:
 
 ```sh
 omarchy plugin add https://github.com/EchoGrav/eportfolio.git --enable
 ```
 
-Install the PDF dependencies inside the installed plugin directory:
+Install the pinned Python packages inside the installed plugin directory:
 
 ```sh
 PLUGIN_DIR="$HOME/.config/omarchy/plugins/io.github.echograv.eportfolio"
@@ -92,13 +127,8 @@ Helvetica.
 
 ## Dependencies
 
-- Omarchy 4.5 / 4.6+ with Quickshell and Qt Quick Dialogs
-- `omawrite` for creating and opening entries
-- `xdg-open` for opening the settings JSON
-- Python 3.10+ with `reportlab>=4.0`, `pypdf>=4.0` and `pillow>=10.0`
-- A desktop file chooser, normally `xdg-desktop-portal-gtk` on Omarchy
-- Hyprland for the pre-map picker window rule; the plugin still has a post-map
-  geometry fallback
+All required packages, exact tested versions and installation commands are
+listed under [Requirements](#requirements).
 
 ## Configure
 
