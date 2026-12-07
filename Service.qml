@@ -180,9 +180,11 @@ Item {
     root._entryCallback = callback
     touchEntryProcess.command = [
       "sh", "-c",
-      'umask 077; touch -- "$1" && chmod 600 -- "$1"',
+      'umask 077; if [ -L "$1" ] || [ -L "$2" ] || [ -L "$3" ] || [ ! -d "$2" ] || [ ! -d "$3" ]; then exit 1; fi; if [ -e "$1" ] && [ ! -f "$1" ]; then exit 1; fi; touch -- "$1" || exit 1; if [ -L "$1" ] || [ ! -f "$1" ]; then exit 1; fi; chmod 600 -- "$1"',
       "eportfolio-entry",
-      root._entryPath
+      root._entryPath,
+      root.stateDir,
+      root.entriesDir
     ]
     touchEntryProcess.running = true
     return true
@@ -233,9 +235,11 @@ Item {
     root._mediaDateKey = String(dateKey)
     mkdirMediaProcess.command = [
       "sh", "-c",
-      'umask 077; mkdir -p -- "$1" && chmod 700 -- "$1"',
+      'umask 077; if [ -L "$1" ] || [ -L "$2" ] || [ -L "$3" ] || [ ! -d "$2" ] || [ ! -d "$3" ]; then exit 1; fi; mkdir -p -- "$1" || exit 1; if [ -L "$1" ] || [ ! -d "$1" ]; then exit 1; fi; chmod 700 -- "$1"',
       "eportfolio-media-dir",
-      root.mediaDir + "/" + root._mediaDateKey
+      root.mediaDir + "/" + root._mediaDateKey,
+      root.mediaDir,
+      root.stateDir
     ]
     mkdirMediaProcess.running = true
     return true
@@ -303,7 +307,7 @@ Item {
     id: mkdirProcess
     command: [
       "sh", "-c",
-      'umask 077; mkdir -p -- "$1" "$2" "$3" || exit 1; chmod 700 -- "$1" "$2" "$3" || exit 1; if [ ! -e "$4" ]; then if [ -f "$5" ]; then cp -f -- "$5" "$4" || exit 1; else : > "$4" || exit 1; fi; fi; chmod 600 -- "$4" || exit 1',
+      'umask 077; if [ -L "$1" ] || [ -L "$2" ] || [ -L "$3" ] || [ -L "$4" ]; then exit 1; fi; mkdir -p -- "$1" "$2" "$3" || exit 1; if [ -L "$1" ] || [ -L "$2" ] || [ -L "$3" ]; then exit 1; fi; chmod 700 -- "$1" "$2" "$3" || exit 1; if [ -e "$4" ] && [ ! -f "$4" ]; then exit 1; fi; if [ ! -e "$4" ]; then if [ -f "$5" ]; then cp -f --remove-destination -- "$5" "$4" || exit 1; else : > "$4" || exit 1; fi; fi; if [ -L "$4" ] || [ ! -f "$4" ]; then exit 1; fi; chmod 600 -- "$4" || exit 1',
       "eportfolio-init",
       root.stateDir,
       root.entriesDir,
@@ -318,7 +322,7 @@ Item {
       } else {
         root.initializing = false
         root.ready = false
-        root.lastError = "The data directory could not be created"
+        root.lastError = "The portfolio storage is unsafe or could not be created"
       }
     }
   }
@@ -359,7 +363,7 @@ Item {
       if (!settingsCopyProcess.running) {
         settingsCopyProcess.command = [
           "sh", "-c",
-          'umask 077; if [ ! -e "$1" ]; then cp -f -- "$2" "$1" || exit 1; fi; chmod 600 -- "$1"',
+          'umask 077; if [ -L "$1" ]; then exit 1; fi; if [ ! -e "$1" ]; then cp -f --remove-destination -- "$2" "$1" || exit 1; fi; if [ -L "$1" ] || [ ! -f "$1" ]; then exit 1; fi; chmod 600 -- "$1"',
           "eportfolio-settings",
           root.settingsPath,
           root.defaultSettingsPath
@@ -384,7 +388,7 @@ Item {
     running: false
     onExited: function(exitCode) {
       if (exitCode !== 0) {
-        root._finishEntry(false, "The Markdown file could not be created")
+        root._finishEntry(false, "The Markdown file could not be created or its location is unsafe")
         return
       }
 
@@ -427,14 +431,16 @@ Item {
     running: false
     onExited: function(exitCode) {
       if (exitCode !== 0) {
-        root._finishMedia(false, "The media directory could not be created")
+        root._finishMedia(false, "The media directory could not be created or its location is unsafe")
         return
       }
       copyMediaProcess.command = [
         "sh", "-c",
-        'umask 077; target=$1; shift; cp -f -t "$target" -- "$@" || exit 1; for file in "$@"; do chmod 600 -- "$target/${file##*/}" || exit 1; done',
+        'umask 077; target=$1; media=$2; state=$3; shift 3; if [ -L "$target" ] || [ -L "$media" ] || [ -L "$state" ] || [ ! -d "$target" ] || [ ! -d "$media" ] || [ ! -d "$state" ]; then exit 1; fi; for file in "$@"; do destination="$target/${file##*/}"; if [ -L "$destination" ]; then exit 1; fi; if [ -e "$destination" ] && [ ! -f "$destination" ]; then exit 1; fi; done; cp -f --remove-destination -t "$target" -- "$@" || exit 1; for file in "$@"; do destination="$target/${file##*/}"; if [ -L "$destination" ] || [ ! -f "$destination" ]; then exit 1; fi; chmod 600 -- "$destination" || exit 1; done',
         "eportfolio-media-copy",
-        root.mediaDir + "/" + root._mediaDateKey
+        root.mediaDir + "/" + root._mediaDateKey,
+        root.mediaDir,
+        root.stateDir
       ].concat(root._mediaFiles)
       copyMediaProcess.running = true
     }

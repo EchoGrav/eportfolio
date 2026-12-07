@@ -65,17 +65,35 @@ def _read_json(path: Path):
         return None
 
 
+def _reject_symlink(path: Path) -> None:
+    if path.is_symlink():
+        raise OSError(f"Refusing symlinked portfolio path: {path}")
+
+
 def _write_json(path: Path, data) -> None:
-    path.write_text(
-        json.dumps(data, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
-    os.chmod(path, 0o600)
+    _reject_symlink(path)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            fd = -1
+            handle.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    finally:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
 
 
 def _secure_tree(root: Path) -> None:
+    if root.is_symlink():
+        raise OSError(f"Refusing symlinked portfolio path: {root}")
     if not root.exists():
         return
+    if not root.is_dir():
+        raise OSError(f"Portfolio state path is not a directory: {root}")
     os.chmod(root, 0o700)
     for current, dirs, files in os.walk(root, followlinks=False):
         current_path = Path(current)
@@ -141,12 +159,18 @@ def migrate(state_dir_value) -> dict:
     state_dir = Path(state_dir_value).expanduser()
     entries_dir = state_dir / "entries"
     media_dir = state_dir / "media"
+    settings_path = state_dir / "settings.json"
+    for path in (state_dir, entries_dir, media_dir, settings_path):
+        _reject_symlink(path)
+
     state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     entries_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     media_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.chmod(state_dir, 0o700)
-    os.chmod(entries_dir, 0o700)
-    os.chmod(media_dir, 0o700)
+    for path in (state_dir, entries_dir, media_dir):
+        _reject_symlink(path)
+        if not path.is_dir():
+            raise OSError(f"Portfolio state path is not a directory: {path}")
+        os.chmod(path, 0o700)
 
     legacy_items = [
         state_dir / name

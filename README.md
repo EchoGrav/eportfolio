@@ -186,9 +186,10 @@ orientations.
 ```
 
 The state tree and migration archives are owner-only: directories use `0700`
-and files use `0600`. Existing state is tightened on startup. PDF export writes
-to a unique private staging file in the destination directory and atomically
-replaces the target.
+and files use `0600`. Existing state is tightened on startup. Symlinked state,
+entries, media or settings paths and symlinked entry/media write targets are
+rejected. PDF export writes to a unique private staging file in the destination
+directory and atomically replaces the target.
 
 Only Markdown files with a valid ISO date name are exported. Media folders
 whose names are not valid ISO dates are ignored.
