@@ -178,7 +178,12 @@ Item {
     root.lastError = ""
     root._entryPath = root.entriesDir + "/" + String(dateKey) + ".md"
     root._entryCallback = callback
-    touchEntryProcess.command = ["touch", root._entryPath]
+    touchEntryProcess.command = [
+      "sh", "-c",
+      'umask 077; touch -- "$1" && chmod 600 -- "$1"',
+      "eportfolio-entry",
+      root._entryPath
+    ]
     touchEntryProcess.running = true
     return true
   }
@@ -226,7 +231,12 @@ Item {
     root._mediaCallback = callback
     root._mediaFiles = files
     root._mediaDateKey = String(dateKey)
-    mkdirMediaProcess.command = ["mkdir", "-p", root.mediaDir + "/" + root._mediaDateKey]
+    mkdirMediaProcess.command = [
+      "sh", "-c",
+      'umask 077; mkdir -p -- "$1" && chmod 700 -- "$1"',
+      "eportfolio-media-dir",
+      root.mediaDir + "/" + root._mediaDateKey
+    ]
     mkdirMediaProcess.running = true
     return true
   }
@@ -291,7 +301,16 @@ Item {
 
   Process {
     id: mkdirProcess
-    command: ["mkdir", "-p", root.stateDir, root.entriesDir, root.mediaDir, root.pluginDir + "/conf"]
+    command: [
+      "sh", "-c",
+      'umask 077; mkdir -p -- "$1" "$2" "$3" || exit 1; chmod 700 -- "$1" "$2" "$3" || exit 1; if [ ! -e "$4" ]; then if [ -f "$5" ]; then cp -f -- "$5" "$4" || exit 1; else : > "$4" || exit 1; fi; fi; chmod 600 -- "$4" || exit 1',
+      "eportfolio-init",
+      root.stateDir,
+      root.entriesDir,
+      root.mediaDir,
+      root.settingsPath,
+      root.defaultSettingsPath
+    ]
     running: true
     onExited: function(exitCode) {
       if (exitCode === 0) {
@@ -340,7 +359,7 @@ Item {
       if (!settingsCopyProcess.running) {
         settingsCopyProcess.command = [
           "sh", "-c",
-          'if [ ! -e "$1" ]; then cp -f -- "$2" "$1"; fi',
+          'umask 077; if [ ! -e "$1" ]; then cp -f -- "$2" "$1" || exit 1; fi; chmod 600 -- "$1"',
           "eportfolio-settings",
           root.settingsPath,
           root.defaultSettingsPath
@@ -411,7 +430,12 @@ Item {
         root._finishMedia(false, "The media directory could not be created")
         return
       }
-      copyMediaProcess.command = ["cp", "-f", "-t", root.mediaDir + "/" + root._mediaDateKey, "--"].concat(root._mediaFiles)
+      copyMediaProcess.command = [
+        "sh", "-c",
+        'umask 077; target=$1; shift; cp -f -t "$target" -- "$@" || exit 1; for file in "$@"; do chmod 600 -- "$target/${file##*/}" || exit 1; done',
+        "eportfolio-media-copy",
+        root.mediaDir + "/" + root._mediaDateKey
+      ].concat(root._mediaFiles)
       copyMediaProcess.running = true
     }
   }

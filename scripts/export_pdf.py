@@ -912,12 +912,26 @@ def _merge_template(
         raise ExportError("The PDF merge produced an unexpected page count.")
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = output_path.with_name(output_path.name + ".tmp")
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=".eportfolio-",
+        suffix=".pdf.tmp",
+        dir=output_path.parent,
+    )
+    temporary = Path(temporary_name)
     try:
-        with temporary.open("wb") as handle:
+        with os.fdopen(fd, "wb") as handle:
+            fd = -1
+            os.fchmod(handle.fileno(), 0o600)
             writer.write(handle)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(temporary, output_path)
     finally:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
         if temporary.exists():
             try:
                 temporary.unlink()

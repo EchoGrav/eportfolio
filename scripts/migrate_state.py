@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import sys
@@ -69,6 +70,25 @@ def _write_json(path: Path, data) -> None:
         json.dumps(data, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
+    os.chmod(path, 0o600)
+
+
+def _secure_tree(root: Path) -> None:
+    if not root.exists():
+        return
+    os.chmod(root, 0o700)
+    for current, dirs, files in os.walk(root, followlinks=False):
+        current_path = Path(current)
+        for name in dirs:
+            path = current_path / name
+            if path.is_symlink():
+                continue
+            os.chmod(path, 0o700)
+        for name in files:
+            path = current_path / name
+            if path.is_symlink():
+                continue
+            os.chmod(path, 0o600)
 
 
 def _merge_profile(state_dir: Path, settings_path: Path) -> bool:
@@ -117,12 +137,16 @@ def _merge_profile(state_dir: Path, settings_path: Path) -> bool:
 
 
 def migrate(state_dir_value) -> dict:
+    os.umask(0o077)
     state_dir = Path(state_dir_value).expanduser()
     entries_dir = state_dir / "entries"
     media_dir = state_dir / "media"
-    state_dir.mkdir(parents=True, exist_ok=True)
-    entries_dir.mkdir(parents=True, exist_ok=True)
-    media_dir.mkdir(parents=True, exist_ok=True)
+    state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    entries_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    media_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(state_dir, 0o700)
+    os.chmod(entries_dir, 0o700)
+    os.chmod(media_dir, 0o700)
 
     legacy_items = [
         state_dir / name
@@ -141,7 +165,7 @@ def migrate(state_dir_value) -> dict:
     archive_dir = None
     if legacy_items or collisions:
         archive_dir = _archive_path(state_dir)
-        archive_dir.mkdir(parents=True, exist_ok=False)
+        archive_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
 
     profile_merged = _merge_profile(state_dir, state_dir / "settings.json")
 
@@ -162,6 +186,11 @@ def migrate(state_dir_value) -> dict:
     for item in legacy_items:
         shutil.move(str(item), str(archive_dir / item.name))
         archived_legacy.append(item.name)
+
+    _secure_tree(state_dir)
+    for archive in state_dir.parent.glob(f"{state_dir.name}-legacy-*"):
+        if archive.is_dir() and not archive.is_symlink():
+            _secure_tree(archive)
 
     return {
         "archive": str(archive_dir) if archive_dir is not None else "",
