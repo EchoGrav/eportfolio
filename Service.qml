@@ -209,7 +209,7 @@ Item {
   }
 
   function openTags(callback) {
-    if (root.openingTags || tagsCheckProcess.running || tagsOpenProcess.running) return false
+    if (root.openingTags || tagsCheckProcess.running) return false
     root.openingTags = true
     root.lastError = ""
     root._tagsCallback = callback
@@ -397,10 +397,11 @@ Item {
     running: false
     command: [
       "sh", "-c",
-      'if command -v python3 >/dev/null 2>&1; then python3 "$1" --state-dir "$2"; fi',
+      'if command -v python3 >/dev/null 2>&1; then python3 "$1" --state-dir "$2" --default-tags "$3"; fi',
       "eportfolio-migrate",
       root.pluginDir + "/scripts/migrate_state.py",
-      root.stateDir
+      root.stateDir,
+      root.defaultTagsPath
     ]
     onExited: function(exitCode) {
       root.initializing = false
@@ -504,16 +505,8 @@ Item {
         root._finishTags(false, "Tags file is missing or unsafe: " + root.tagsPath)
         return
       }
-      tagsOpenProcess.command = ["xdg-open", root.tagsPath]
-      tagsOpenProcess.running = true
-    }
-  }
-
-  Process {
-    id: tagsOpenProcess
-    running: false
-    onExited: function(exitCode) {
-      if (exitCode !== 0) {
+      var launched = Quickshell.execDetached(["xdg-open", root.tagsPath])
+      if (launched === false) {
         root._finishTags(false, "The tags could not be opened")
         return
       }

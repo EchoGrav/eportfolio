@@ -180,6 +180,7 @@ DATE_HEADING_PATTERN = re.compile(
 TAG_HEADING_PATTERN = re.compile(r"^##\s+Tags\s*$", re.IGNORECASE)
 TAG_SECTION_PATTERN = re.compile(r"^###\s+(Primary|Secondary)\s*$", re.IGNORECASE)
 TAG_CHECKBOX_PATTERN = re.compile(r"^[-*]\s+\[([ xX])\]\s+(.+?)\s*$")
+SEPARATOR_PATTERN = re.compile(r"^-{3,}\s*$")
 FINAL_REVIEW_HEADING_PATTERN = re.compile(
     rf"^#\s+{re.escape(str(PDF_CONFIG['finalReview']['title']))}\s*$",
     re.IGNORECASE,
@@ -627,14 +628,18 @@ def _split_entry_metadata(text: str) -> tuple[str, set[str], set[str]]:
     while index < len(lines) and lines[index].strip() == "":
         index += 1
 
+    saw_date = False
     if index < len(lines) and DATE_HEADING_PATTERN.match(lines[index].strip()):
+        saw_date = True
         index += 1
         while index < len(lines) and lines[index].strip() == "":
             index += 1
 
     primary: set[str] = set()
     secondary: set[str] = set()
+    saw_tags = False
     if index < len(lines) and TAG_HEADING_PATTERN.match(lines[index].strip()):
+        saw_tags = True
         index += 1
         section = ""
         while index < len(lines):
@@ -665,6 +670,11 @@ def _split_entry_metadata(text: str) -> tuple[str, set[str], set[str]]:
                 index += 1
                 continue
             break
+        while index < len(lines) and lines[index].strip() == "":
+            index += 1
+
+    if (saw_date or saw_tags) and index < len(lines) and SEPARATOR_PATTERN.match(lines[index].strip()):
+        index += 1
         while index < len(lines) and lines[index].strip() == "":
             index += 1
 

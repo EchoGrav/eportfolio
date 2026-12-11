@@ -34,6 +34,11 @@ DEFAULT_SETTINGS = {
     "destination": "~/Documents/",
     "filename": "ePortfolio-{date}.pdf",
 }
+LEGACY_DEFAULT_TAGS = {
+    "schemaVersion": 1,
+    "primary": ["School", "Projects"],
+    "secondary": ["Reflection", "Research"],
+}
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -154,7 +159,20 @@ def _merge_profile(state_dir: Path, settings_path: Path) -> bool:
     return changed or not existed
 
 
-def migrate(state_dir_value) -> dict:
+def _migrate_tags(tags_path: Path, default_tags_path: Path) -> bool:
+    _reject_symlink(tags_path)
+    _reject_symlink(default_tags_path)
+    if not tags_path.is_file() or not default_tags_path.is_file():
+        return False
+    current = _read_json(tags_path)
+    replacement = _read_json(default_tags_path)
+    if current != LEGACY_DEFAULT_TAGS or not isinstance(replacement, dict):
+        return False
+    _write_json(tags_path, replacement)
+    return True
+
+
+def migrate(state_dir_value, default_tags_value="") -> dict:
     os.umask(0o077)
     state_dir = Path(state_dir_value).expanduser()
     entries_dir = state_dir / "entries"
@@ -192,6 +210,12 @@ def migrate(state_dir_value) -> dict:
         archive_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
 
     profile_merged = _merge_profile(state_dir, state_dir / "settings.json")
+    tags_updated = False
+    if default_tags_value:
+        tags_updated = _migrate_tags(
+            state_dir / "tags.json",
+            Path(default_tags_value).expanduser(),
+        )
 
     moved_entries = []
     archived_collisions = []
@@ -222,15 +246,17 @@ def migrate(state_dir_value) -> dict:
         "entries_collided": archived_collisions,
         "legacy_archived": archived_legacy,
         "profile_merged": profile_merged,
+        "tags_updated": tags_updated,
     }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--state-dir", required=True)
+    parser.add_argument("--default-tags", default="")
     args = parser.parse_args()
     try:
-        result = migrate(args.state_dir)
+        result = migrate(args.state_dir, args.default_tags)
     except OSError as error:
         print(f"State migration failed: {error}", file=sys.stderr)
         return 1

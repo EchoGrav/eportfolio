@@ -15,6 +15,7 @@ DATE_HEADING_PATTERN = re.compile(r"^#\s+\d{1,2}\.\d{1,2}\.\d{4}\s*$")
 TAG_HEADING_PATTERN = re.compile(r"^##\s+Tags\s*$", re.IGNORECASE)
 SECTION_PATTERN = re.compile(r"^###\s+(Primary|Secondary)\s*$", re.IGNORECASE)
 CHECKBOX_PATTERN = re.compile(r"^[-*]\s+\[([ xX])\]\s+(.+?)\s*$")
+SEPARATOR_PATTERN = re.compile(r"^-{3,}\s*$")
 FINAL_REVIEW_NAME = "final-review.md"
 FINAL_REVIEW_TITLE = "# Final Review"
 
@@ -62,17 +63,6 @@ def _date_heading(value: str) -> str:
     return f"# {parsed.day:02d}.{parsed.month:02d}.{parsed.year:04d}"
 
 
-def _generated_tag_lines(primary: list[str], secondary: list[str]) -> list[str]:
-    lines = ["## Tags"]
-    for section, labels in (("Primary", primary), ("Secondary", secondary)):
-        if not labels:
-            continue
-        lines.append("")
-        lines.append(f"### {section}")
-        lines.extend(f"- [ ] {label}" for label in labels)
-    return lines
-
-
 def _parse_existing_tag_block(
     lines: list[str], start: int
 ) -> tuple[dict[str, list[tuple[str, bool]]], int]:
@@ -114,10 +104,15 @@ def _build_tag_block(
     primary: list[str],
     secondary: list[str],
 ) -> list[str]:
+    configured_keys = {label.casefold() for label in primary + secondary}
     lines = ["## Tags"]
     for section, labels in (("Primary", primary), ("Secondary", secondary)):
         key = section.lower()
-        existing_items = existing.get(key, [])
+        existing_items = [
+            (label, checked)
+            for label, checked in existing.get(key, [])
+            if checked or label.casefold() in configured_keys
+        ]
         existing_keys = {label.casefold() for label, _checked in existing_items}
         if not labels and not existing_items:
             continue
@@ -130,7 +125,18 @@ def _build_tag_block(
             if label.casefold() in existing_keys:
                 continue
             lines.append(f"- [ ] {label}")
-    return lines
+    return lines if len(lines) > 1 else []
+
+
+def _strip_body_prefix(lines: list[str]) -> list[str]:
+    index = 0
+    while index < len(lines) and lines[index].strip() == "":
+        index += 1
+    if index < len(lines) and SEPARATOR_PATTERN.match(lines[index].strip()):
+        index += 1
+        while index < len(lines) and lines[index].strip() == "":
+            index += 1
+    return lines[index:]
 
 
 def _prepare_dated_entry(entries_dir: Path, date_key: str, tags_path: Path) -> Path:
@@ -155,35 +161,27 @@ def _prepare_dated_entry(entries_dir: Path, date_key: str, tags_path: Path) -> P
     while first < len(lines) and lines[first].strip() == "":
         first += 1
 
-    changed = False
     if first >= len(lines) or not DATE_HEADING_PATTERN.match(lines[first].strip()):
         heading = _date_heading(date_key)
         lines = [heading, ""] + lines
         first = 0
-        changed = True
 
     tag_index = first + 1
     while tag_index < len(lines) and lines[tag_index].strip() == "":
         tag_index += 1
 
+    existing = {"primary": [], "secondary": []}
+    body_start = first + 1
     if tag_index < len(lines) and TAG_HEADING_PATTERN.match(lines[tag_index].strip()):
-        existing, block_end = _parse_existing_tag_block(lines, tag_index)
-        if primary or secondary:
-            block = _build_tag_block(existing, primary, secondary)
-            new_lines = lines[:tag_index] + block + [""] + lines[block_end:]
-            if new_lines != lines:
-                lines = new_lines
-                changed = True
-    else:
-        block = _generated_tag_lines(primary, secondary)
-        suffix = lines[first + 1:]
-        while suffix and suffix[0].strip() == "":
-            suffix = suffix[1:]
-        lines = lines[:first + 1] + [""] + block + [""] + suffix
-        changed = True
+        existing, body_start = _parse_existing_tag_block(lines, tag_index)
+
+    block = _build_tag_block(existing, primary, secondary)
+    body = _strip_body_prefix(lines[body_start:])
+    metadata = [""] + block if block else []
+    lines = lines[:first + 1] + metadata + ["", "---", ""] + body
 
     content = "\n".join(lines).rstrip() + "\n"
-    if changed or not target.exists() or target.read_text(encoding="utf-8") != content:
+    if not target.exists() or target.read_text(encoding="utf-8") != content:
         _write_secure(target, content)
     else:
         os.chmod(target, 0o600)

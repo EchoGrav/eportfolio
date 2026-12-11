@@ -83,8 +83,8 @@ Click the ePortfolio icon to open the panel. The panel has two tabs.
 
 The date fields default to today. `Create & open` creates
 `~/.local/state/eportfolio/entries/YYYY-MM-DD.md` if it does not exist and
-opens it with `omawrite`. New files start with a large date heading and a tag
-checklist:
+opens it with `omawrite`. New files start with a large date heading, the
+configured tag checklist and a separator:
 
 ```markdown
 # 07.12.2026
@@ -92,17 +92,23 @@ checklist:
 ## Tags
 
 ### Primary
-- [ ] School
+- [x] School
 - [ ] Projects
 
 ### Secondary
 - [ ] Reflection
 - [ ] Research
+
+---
+
+Today I worked on ...
 ```
 
 Mark a tag with `[x]` to assign it to the entry. Existing entries keep their
-content; opening them adds the date heading and missing tag checkboxes if
-needed. The tag button next to the settings icon opens
+content; opening them adds the date heading, missing tag checkboxes and the
+separator if needed. Checked tags are preserved, unchecked tags removed from the
+configuration are dropped, and newly configured tags are appended the next time
+the entry is opened. The tag button next to the settings icon opens
 `~/.local/state/eportfolio/tags.json` in the system editor. Tags are grouped in
 `primary` (topic) and `secondary` (content) lists.
 
@@ -204,20 +210,29 @@ The format has separate primary (topic) and secondary (content) lists:
 ```json
 {
   "schemaVersion": 1,
-  "primary": [
-    "School",
-    "Projects"
-  ],
-  "secondary": [
-    "Reflection",
-    "Research"
-  ]
+  "_help": "Copy tags from _examples into primary or secondary to activate them.",
+  "primary": [],
+  "secondary": [],
+  "_examples": {
+    "primary": [
+      "School",
+      "Projects"
+    ],
+    "secondary": [
+      "Reflection",
+      "Research"
+    ]
+  }
 }
 ```
 
-`conf/tags.json` is copied to the state directory on first use. Edit the state
-file with the tag button in the panel; new tags are added to entry checklists
-the next time an entry is opened.
+JSON has no comment syntax. The `_examples` object is ignored and documents the
+previous default tags; only labels in `primary` and `secondary` are active. The
+initial `conf/tags.json` therefore ships with empty active lists and commented
+examples, so new entries contain no checklist until tags are configured. An
+unchanged 0.14.0 default tags file is upgraded once to this example-only
+default. Edit the state file with the tag button in the panel; new tags are
+added to entry checklists the next time an entry is opened.
 
 Move the bar widget with:
 

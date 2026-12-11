@@ -1,11 +1,16 @@
 {
   "schemaVersion": 1,
-  "primary": [
-    "School",
-    "Projects"
-  ],
-  "secondary": [
-    "Reflection",
-    "Research"
-  ]
+  "_help": "Copy tags from _examples into primary or secondary to activate them.",
+  "primary": [],
+  "secondary": [],
+  "_examples": {
+    "primary": [
+      "School",
+      "Projects"
+    ],
+    "secondary": [
+      "Reflection",
+      "Research"
+    ]
+  }
 }
