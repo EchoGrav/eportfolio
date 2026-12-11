@@ -1,8 +1,9 @@
 # ePortfolio
 
 An Omarchy bar plugin for dated portfolio entries. It creates or opens daily
-Markdown files, attaches images and PDFs to a selected date, stores cover
-details, and exports everything as a paginated PDF using a bundled template.
+Markdown files, adds a configurable primary/secondary tag checklist, attaches
+images and PDFs to a selected date, stores cover details, and exports everything
+as a paginated PDF with a linked table of contents using a bundled template.
 
 ## Preview
 
@@ -82,7 +83,28 @@ Click the ePortfolio icon to open the panel. The panel has two tabs.
 
 The date fields default to today. `Create & open` creates
 `~/.local/state/eportfolio/entries/YYYY-MM-DD.md` if it does not exist and
-opens it with `omawrite`. Existing files are opened without truncation.
+opens it with `omawrite`. New files start with a large date heading and a tag
+checklist:
+
+```markdown
+# 07.12.2026
+
+## Tags
+
+### Primary
+- [ ] School
+- [ ] Projects
+
+### Secondary
+- [ ] Reflection
+- [ ] Research
+```
+
+Mark a tag with `[x]` to assign it to the entry. Existing entries keep their
+content; opening them adds the date heading and missing tag checkboxes if
+needed. The tag button next to the settings icon opens
+`~/.local/state/eportfolio/tags.json` in the system editor. Tags are grouped in
+`primary` (topic) and `secondary` (content) lists.
 
 `Add media` opens the native system file chooser with multi-selection. Selected
 images and PDFs are copied to:
@@ -112,10 +134,20 @@ Cover fields are optional. Empty fields are omitted from the rendered cover.
 `{date}` is replaced with the export day as `YYYY-MM-DD`; `.pdf` is appended if
 the name has no PDF suffix.
 
+`Write Final Review` creates `entries/final-review.md` if needed and opens it
+with `omawrite`. Its content is appended after all dated entries when exporting.
+
 The exporter reads every valid `entries/YYYY-MM-DD.md` file and every valid
 media date folder. Dates are sorted ascending. Text pages come first for each
 date, followed by that date's media pages. A date with media but no Markdown
 entry is still exported.
+
+After the cover, a `Contents` page lists every exported date with its page
+number and a clickable internal link. Entries are grouped by configured primary
+tags first, then by secondary tags; an entry with multiple checked tags appears
+under each group. Entries without a configured tag are listed under `Other
+entries`, and the final review is listed last. Every PDF page, including the
+cover and contents pages, has a page number at the bottom.
 
 Text pages show `DD.MM.YYYY`; continuation pages add `(current/total)`. Media
 pages show `Media DD.MM.YYYY (current/total)` with the counter omitted for a
@@ -161,6 +193,32 @@ The settings format is:
 to the state directory on first use. `destination` is expanded with `~`; if it
 is missing or not writable, export falls back to `~/Documents/`.
 
+Tags are stored in:
+
+```text
+~/.local/state/eportfolio/tags.json
+```
+
+The format has separate primary (topic) and secondary (content) lists:
+
+```json
+{
+  "schemaVersion": 1,
+  "primary": [
+    "School",
+    "Projects"
+  ],
+  "secondary": [
+    "Reflection",
+    "Research"
+  ]
+}
+```
+
+`conf/tags.json` is copied to the state directory on first use. Edit the state
+file with the tag button in the panel; new tags are added to entry checklists
+the next time an entry is opened.
+
 Move the bar widget with:
 
 ```sh
@@ -177,8 +235,10 @@ orientations.
 ```text
 ~/.local/state/eportfolio/
 ├── settings.json
+├── tags.json
 ├── entries/
-│   └── YYYY-MM-DD.md
+│   ├── YYYY-MM-DD.md
+│   └── final-review.md
 └── media/
     └── YYYY-MM-DD/
         ├── image.png
@@ -187,12 +247,12 @@ orientations.
 
 The state tree and migration archives are owner-only: directories use `0700`
 and files use `0600`. Existing state is tightened on startup. Symlinked state,
-entries, media or settings paths and symlinked entry/media write targets are
-rejected. PDF export writes to a unique private staging file in the destination
-directory and atomically replaces the target.
+entries, media, settings, tags or final-review paths and symlinked entry/media
+write targets are rejected. PDF export writes to a unique private staging file
+in the destination directory and atomically replaces the target.
 
-Only Markdown files with a valid ISO date name are exported. Media folders
-whose names are not valid ISO dates are ignored.
+Only Markdown files with a valid ISO date name plus `entries/final-review.md`
+are exported. Media folders whose names are not valid ISO dates are ignored.
 
 On startup the service moves root-level dated Markdown files into `entries/`.
 State from older plugin versions is archived to
@@ -238,6 +298,7 @@ This release targets Omarchy 4.5 / 4.6+ and Qt 6.12:
   `scripts/requirements.txt`.
 - Bundled Outfit has no italic file; date headers use Outfit Bold with a
   synthetic skew.
+- The final review file name is fixed as `entries/final-review.md`.
 - PDF media pages are merged as vector pages. Images are embedded through
   ReportLab/Pillow. Unsupported media formats are rejected before copying.
 

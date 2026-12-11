@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "primary": [
+    "School",
+    "Projects"
+  ],
+  "secondary": [
+    "Reflection",
+    "Research"
+  ]
+}

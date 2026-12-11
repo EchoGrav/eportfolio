@@ -9,6 +9,7 @@ import datetime as dt
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -35,6 +36,7 @@ else:
 
 try:
     from pypdf import PdfReader, PdfWriter, Transformation
+    from pypdf.annotations import Link
 except ImportError:
     try:
         from PyPDF2 import PdfReader, PdfWriter, Transformation  # type: ignore[no-redef]
@@ -42,9 +44,11 @@ except ImportError:
         PdfReader = None  # type: ignore[assignment]
         PdfWriter = None  # type: ignore[assignment]
         Transformation = None  # type: ignore[assignment]
+        Link = None  # type: ignore[assignment]
         _PDF_ERROR = exc
     else:
         _PDF_ERROR = None
+        Link = None  # type: ignore[assignment]
 else:
     _PDF_ERROR = None
 
@@ -57,6 +61,7 @@ PDF_CONFIG: dict[str, Any] = {
     "colors": {
         "text": "#a2792a",
         "accent": "#a2792a",
+        "leader": "#cdbb97",
     },
     "fonts": {
         "cover": {
@@ -127,6 +132,30 @@ PDF_CONFIG: dict[str, Any] = {
             "height": 681,
         },
     },
+    "toc": {
+        "title": "Contents",
+        "titleY": 770,
+        "titleSize": 24,
+        "x": 60,
+        "width": 475,
+        "top": 730,
+        "bottom": 54,
+        "groupSize": 11,
+        "entrySize": 10,
+        "groupHeight": 26,
+        "entryHeight": 17,
+        "groupGap": 12,
+        "indent": 16,
+        "emptyText": "No entries yet.",
+    },
+    "pageNumber": {
+        "y": 22,
+        "size": 9,
+    },
+    "finalReview": {
+        "filename": "final-review.md",
+        "title": "Final Review",
+    },
     "output": {
         "prefix": "ePortfolio",
         "filename": "ePortfolio-{date}.pdf",
@@ -144,6 +173,17 @@ IMAGE_SUFFIXES = {
     ".tif",
     ".tiff",
 }
+
+DATE_HEADING_PATTERN = re.compile(
+    r"^#\s+(?:\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})\s*$"
+)
+TAG_HEADING_PATTERN = re.compile(r"^##\s+Tags\s*$", re.IGNORECASE)
+TAG_SECTION_PATTERN = re.compile(r"^###\s+(Primary|Secondary)\s*$", re.IGNORECASE)
+TAG_CHECKBOX_PATTERN = re.compile(r"^[-*]\s+\[([ xX])\]\s+(.+?)\s*$")
+FINAL_REVIEW_HEADING_PATTERN = re.compile(
+    rf"^#\s+{re.escape(str(PDF_CONFIG['finalReview']['title']))}\s*$",
+    re.IGNORECASE,
+)
 
 FONT_FILE_CANDIDATES = {
     "cover_regular": (
@@ -537,13 +577,110 @@ def _load_settings(path: Path) -> tuple[dict[str, str], str, str]:
     return cover, destination, filename
 
 
-def _load_entries(entries_dir: Path) -> list[dict[str, str]]:
+def _normalize_tag_labels(values: Any) -> list[str]:
+    if isinstance(values, str):
+        values = [values]
+    if not isinstance(values, list):
+        return []
+    labels: list[str] = []
+    seen: set[str] = set()
+    for value in values:
+        label = str(value or "").strip()
+        if label == "":
+            continue
+        key = label.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        labels.append(label)
+    return labels
+
+
+def _load_tags(path: Path) -> tuple[list[str], list[str]]:
+    if not path.exists():
+        return [], []
+    if path.is_symlink():
+        raise ExportError(f"Tags file is a symlink: {path}")
+    if not path.is_file():
+        raise ExportError(f"Tags path is not a file: {path}")
+    try:
+        raw = path.read_text(encoding="utf-8")
+        if raw.strip() == "":
+            return [], []
+        data = json.loads(raw)
+    except (OSError, ValueError) as exc:
+        raise ExportError(f"Tags file could not be read: {path} ({exc})") from exc
+    if not isinstance(data, dict):
+        raise ExportError(f"Tags file must contain a JSON object: {path}")
+
+    primary = _normalize_tag_labels(data.get("primary"))
+    secondary = _normalize_tag_labels(data.get("secondary"))
+    primary_keys = {label.casefold() for label in primary}
+    secondary = [label for label in secondary if label.casefold() not in primary_keys]
+    return primary, secondary
+
+
+def _split_entry_metadata(text: str) -> tuple[str, set[str], set[str]]:
+    normalized = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    lines = normalized.split("\n")
+    index = 0
+    while index < len(lines) and lines[index].strip() == "":
+        index += 1
+
+    if index < len(lines) and DATE_HEADING_PATTERN.match(lines[index].strip()):
+        index += 1
+        while index < len(lines) and lines[index].strip() == "":
+            index += 1
+
+    primary: set[str] = set()
+    secondary: set[str] = set()
+    if index < len(lines) and TAG_HEADING_PATTERN.match(lines[index].strip()):
+        index += 1
+        section = ""
+        while index < len(lines):
+            stripped = lines[index].strip()
+            if stripped == "":
+                next_index = index + 1
+                while next_index < len(lines) and lines[next_index].strip() == "":
+                    next_index += 1
+                if next_index < len(lines) and TAG_SECTION_PATTERN.match(lines[next_index].strip()):
+                    index = next_index
+                    continue
+                break
+            section_match = TAG_SECTION_PATTERN.match(stripped)
+            if section_match:
+                section = section_match.group(1).lower()
+                index += 1
+                continue
+            if stripped.startswith("#"):
+                break
+            checkbox_match = TAG_CHECKBOX_PATTERN.match(stripped)
+            if checkbox_match:
+                if checkbox_match.group(1).lower() == "x":
+                    label = checkbox_match.group(2).strip().casefold()
+                    if section == "primary":
+                        primary.add(label)
+                    elif section == "secondary":
+                        secondary.add(label)
+                index += 1
+                continue
+            break
+        while index < len(lines) and lines[index].strip() == "":
+            index += 1
+
+    body = "\n".join(lines[index:]).strip("\n")
+    return body, primary, secondary
+
+
+def _load_entries(entries_dir: Path) -> list[dict[str, Any]]:
     if not entries_dir.exists():
         raise ExportError(f"Entries directory does not exist: {entries_dir}")
+    if entries_dir.is_symlink():
+        raise ExportError(f"Entries directory is a symlink: {entries_dir}")
     if not entries_dir.is_dir():
         raise ExportError(f"Entries path is not a directory: {entries_dir}")
 
-    entries: list[dict[str, str]] = []
+    entries: list[dict[str, Any]] = []
     seen_dates: set[str] = set()
     for path in sorted(entries_dir.glob("*.md"), key=lambda item: item.name):
         try:
@@ -553,14 +690,50 @@ def _load_entries(entries_dir: Path) -> list[dict[str, str]]:
         if path.stem in seen_dates:
             continue
         seen_dates.add(path.stem)
+        if path.is_symlink():
+            raise ExportError(f"Entry is a symlink: {path}")
         try:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError as exc:
             raise ExportError(f"Entry is not UTF-8: {path}") from exc
         except OSError as exc:
             raise ExportError(f"Entry could not be read: {path} ({exc})") from exc
-        entries.append({"date": path.stem, "text": text})
+        body, primary_tags, secondary_tags = _split_entry_metadata(text)
+        entries.append(
+            {
+                "date": path.stem,
+                "text": body,
+                "tags": primary_tags | secondary_tags,
+            }
+        )
     return entries
+
+
+def _load_final_review(entries_dir: Path) -> dict[str, str] | None:
+    path = entries_dir / str(PDF_CONFIG["finalReview"]["filename"])
+    if not path.exists():
+        return None
+    if path.is_symlink():
+        raise ExportError(f"Final review is a symlink: {path}")
+    if not path.is_file():
+        raise ExportError(f"Final review path is not a file: {path}")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ExportError(f"Final review is not UTF-8: {path}") from exc
+    except OSError as exc:
+        raise ExportError(f"Final review could not be read: {path} ({exc})") from exc
+
+    lines = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    index = 0
+    while index < len(lines) and lines[index].strip() == "":
+        index += 1
+    if index < len(lines) and FINAL_REVIEW_HEADING_PATTERN.match(lines[index].strip()):
+        index += 1
+    body = "\n".join(lines[index:]).strip("\n")
+    if body.strip() == "":
+        return None
+    return {"text": body}
 
 
 def _media_page_count(path: Path) -> int:
@@ -774,31 +947,41 @@ def _paginate(lines: list[str], capacity: int) -> list[list[str]]:
     return [lines[index:index + capacity] for index in range(0, len(lines), capacity)]
 
 
-def _build_overlay(
-    cover: dict[str, str],
-    entries_by_date: dict[str, dict[str, str]],
+def _draw_page_number(pdf: Any, page_number: int, fonts: dict[str, str]) -> None:
+    config = PDF_CONFIG["pageNumber"]
+    page_config = PDF_CONFIG["page"]
+    pdf.setFillColor(HexColor(PDF_CONFIG["colors"]["text"]))
+    pdf.setFont(fonts["entry_regular"], float(config["size"]))
+    pdf.drawCentredString(
+        float(page_config["width"]) / 2,
+        float(config["y"]),
+        str(page_number),
+    )
+
+
+def _finish_page(pdf: Any, page_number: int, fonts: dict[str, str]) -> None:
+    _draw_page_number(pdf, page_number, fonts)
+    pdf.showPage()
+
+
+def _build_content_plan(
+    dates: list[str],
+    entries_by_date: dict[str, dict[str, Any]],
     media_by_date: dict[str, list[dict[str, Any]]],
     fonts: dict[str, str],
-    draw_title: bool,
-) -> tuple[bytes, list[dict[str, Any] | None]]:
-    page_config = PDF_CONFIG["page"]
+) -> list[dict[str, Any]]:
     text_config = PDF_CONFIG["entry"]["text"]
     size = float(text_config["size"])
     leading = size * float(text_config["lineSpacing"])
-    capacity = max(1, int((float(text_config["height"]) - 2 * float(text_config["padding"])) // leading))
-
-    buffer = io.BytesIO()
-    pdf = canvas.Canvas(
-        buffer,
-        pagesize=(float(page_config["width"]), float(page_config["height"])),
+    capacity = max(
+        1,
+        int(
+            (float(text_config["height"]) - 2 * float(text_config["padding"]))
+            // leading
+        ),
     )
-    pdf.setTitle("ePortfolio")
 
-    _draw_cover(pdf, cover, fonts, draw_title)
-    pdf.showPage()
-
-    media_pages: list[dict[str, Any] | None] = [None]
-    dates = sorted(set(entries_by_date) | set(media_by_date))
+    plan: list[dict[str, Any]] = []
     for date_key in dates:
         entry = entries_by_date.get(date_key)
         if entry is not None:
@@ -809,17 +992,329 @@ def _build_overlay(
                 float(text_config["width"]) - 2 * float(text_config["padding"]),
             )
             text_pages = _paginate(lines, capacity)
-            text_total = len(text_pages)
-            for page_index, page_lines in enumerate(text_pages):
-                header = _format_date(date_key)
-                if text_total > 1:
-                    header += f" ({page_index + 1}/{text_total})"
-                _draw_entry_page(pdf, page_lines, header, fonts)
-                media_pages.append(None)
-                pdf.showPage()
-
+        else:
+            text_pages = []
         items = media_by_date.get(date_key, [])
-        media_total = sum(int(item["pages"]) for item in items)
+        media_count = sum(int(item["pages"]) for item in items)
+        plan.append(
+            {
+                "date": date_key,
+                "text_pages": text_pages,
+                "media": items,
+                "media_count": media_count,
+            }
+        )
+    return plan
+
+
+def _build_toc_groups(
+    dates: list[str],
+    entries_by_date: dict[str, dict[str, Any]],
+    primary_tags: list[str],
+    secondary_tags: list[str],
+) -> list[dict[str, Any]]:
+    groups: list[dict[str, Any]] = []
+    configured_keys: set[str] = set()
+    for label in primary_tags + secondary_tags:
+        key = label.casefold()
+        configured_keys.add(key)
+        members = [
+            date_key
+            for date_key in dates
+            if date_key in entries_by_date
+            and key in entries_by_date[date_key]["tags"]
+        ]
+        if members:
+            groups.append({"label": label, "dates": members})
+
+    untagged = [
+        date_key
+        for date_key in dates
+        if date_key not in entries_by_date
+        or not (entries_by_date[date_key]["tags"] & configured_keys)
+    ]
+    if untagged:
+        label = "Other entries" if groups else "Entries"
+        groups.append({"label": label, "dates": untagged})
+    return groups
+
+
+def _paginate_toc(
+    groups: list[dict[str, Any]],
+    has_final_review: bool,
+) -> list[list[dict[str, Any]]]:
+    config = PDF_CONFIG["toc"]
+    top = float(config["top"])
+    bottom = float(config["bottom"])
+    group_size = float(config["groupSize"])
+    entry_size = float(config["entrySize"])
+    group_height = float(config["groupHeight"])
+    entry_height = float(config["entryHeight"])
+    group_gap = float(config["groupGap"])
+
+    pages: list[list[dict[str, Any]]] = [[]]
+    cursor = top
+
+    for group in groups:
+        group_dates = group["dates"]
+        if not group_dates:
+            continue
+        gap = group_gap if pages[-1] else 0.0
+        if pages[-1] and cursor - gap - group_height - entry_height < bottom:
+            pages.append([])
+            cursor = top
+            gap = 0.0
+        cursor -= gap
+        pages[-1].append(
+            {
+                "kind": "group",
+                "label": group["label"],
+                "baseline": cursor - group_size,
+            }
+        )
+        cursor -= group_height
+
+        for date_key in group_dates:
+            if cursor - entry_height < bottom:
+                pages.append([])
+                cursor = top
+                pages[-1].append(
+                    {
+                        "kind": "group",
+                        "label": str(group["label"]) + " (continued)",
+                        "baseline": cursor - group_size,
+                    }
+                )
+                cursor -= group_height
+            pages[-1].append(
+                {
+                    "kind": "entry",
+                    "label": _format_date(date_key),
+                    "target": date_key,
+                    "baseline": cursor - entry_size,
+                }
+            )
+            cursor -= entry_height
+
+    if has_final_review:
+        gap = group_gap if pages[-1] else 0.0
+        if pages[-1] and cursor - gap - entry_height < bottom:
+            pages.append([])
+            cursor = top
+            gap = 0.0
+        cursor -= gap
+        pages[-1].append(
+            {
+                "kind": "final",
+                "label": str(PDF_CONFIG["finalReview"]["title"]),
+                "target": "__final_review__",
+                "baseline": cursor - entry_size,
+            }
+        )
+        cursor -= entry_height
+
+    return pages
+
+
+def _draw_toc_page(
+    pdf: Any,
+    items: list[dict[str, Any]],
+    page_index: int,
+    page_total: int,
+    page_map: dict[str, int],
+    fonts: dict[str, str],
+    links: list[dict[str, Any]],
+    overlay_page_index: int,
+) -> None:
+    config = PDF_CONFIG["toc"]
+    text_color = HexColor(PDF_CONFIG["colors"]["text"])
+    accent = HexColor(PDF_CONFIG["colors"]["accent"])
+    leader_color = HexColor(PDF_CONFIG["colors"]["leader"])
+    title = str(config["title"])
+    if page_total > 1:
+        title += f" ({page_index}/{page_total})"
+
+    pdf.setFillColor(accent)
+    pdf.setFont(fonts["entry_bold"], float(config["titleSize"]))
+    pdf.drawString(
+        float(config["x"]),
+        float(config["titleY"]),
+        title,
+    )
+
+    if not items:
+        pdf.setFillColor(text_color)
+        pdf.setFont(fonts["entry_regular"], float(config["entrySize"]))
+        pdf.drawString(
+            float(config["x"]),
+            float(config["top"]) - float(config["entrySize"]),
+            str(config["emptyText"]),
+        )
+        return
+
+    for item in items:
+        baseline = float(item["baseline"])
+        if item["kind"] == "group":
+            pdf.setFillColor(accent)
+            pdf.setFont(fonts["entry_bold"], float(config["groupSize"]))
+            pdf.drawString(float(config["x"]), baseline, str(item["label"]))
+            continue
+
+        target = str(item["target"])
+        page_number = page_map.get(target)
+        if page_number is None:
+            continue
+
+        label_x = float(config["x"]) + float(config["indent"])
+        page_x = float(config["x"]) + float(config["width"])
+        label = str(item["label"])
+        final_item = item["kind"] == "final"
+        font_name = fonts["entry_bold"] if final_item else fonts["entry_regular"]
+        size = float(config["entrySize"])
+
+        pdf.setFillColor(text_color)
+        pdf.setFont(font_name, size)
+        pdf.drawString(label_x, baseline, label)
+
+        page_text = str(page_number)
+        label_width = _string_width(label, font_name, size)
+        page_width = _string_width(page_text, font_name, size)
+        leader_start = label_x + label_width + 6
+        leader_end = page_x - page_width - 6
+        if leader_end > leader_start:
+            pdf.setStrokeColor(leader_color)
+            pdf.setLineWidth(0.45)
+            pdf.setDash(1, 2)
+            pdf.line(
+                leader_start,
+                baseline + size * 0.28,
+                leader_end,
+                baseline + size * 0.28,
+            )
+            pdf.setDash()
+
+        pdf.setFillColor(text_color)
+        pdf.setFont(font_name, size)
+        pdf.drawRightString(page_x, baseline, page_text)
+        links.append(
+            {
+                "page_index": overlay_page_index,
+                "target_page_index": page_number - 1,
+                "rect": (
+                    label_x - 2,
+                    baseline - 4,
+                    page_x + 2,
+                    baseline + size + 4,
+                ),
+            }
+        )
+
+
+def _build_overlay(
+    cover: dict[str, str],
+    entries_by_date: dict[str, dict[str, Any]],
+    media_by_date: dict[str, list[dict[str, Any]]],
+    final_review: dict[str, str] | None,
+    primary_tags: list[str],
+    secondary_tags: list[str],
+    fonts: dict[str, str],
+    draw_title: bool,
+) -> tuple[bytes, list[dict[str, Any] | None], list[dict[str, Any]]]:
+    page_config = PDF_CONFIG["page"]
+    text_config = PDF_CONFIG["entry"]["text"]
+    size = float(text_config["size"])
+    leading = size * float(text_config["lineSpacing"])
+    capacity = max(
+        1,
+        int(
+            (float(text_config["height"]) - 2 * float(text_config["padding"]))
+            // leading
+        ),
+    )
+
+    dates = sorted(set(entries_by_date) | set(media_by_date))
+    content_plan = _build_content_plan(
+        dates,
+        entries_by_date,
+        media_by_date,
+        fonts,
+    )
+    toc_groups = _build_toc_groups(
+        dates,
+        entries_by_date,
+        primary_tags,
+        secondary_tags,
+    )
+    toc_pages = _paginate_toc(toc_groups, final_review is not None)
+
+    final_review_pages: list[list[str]] = []
+    if final_review is not None:
+        final_lines = wrap_text(
+            final_review["text"],
+            fonts[text_config["weight"]],
+            size,
+            float(text_config["width"]) - 2 * float(text_config["padding"]),
+        )
+        final_review_pages = _paginate(final_lines, capacity)
+
+    toc_page_count = len(toc_pages)
+    next_page = 1 + toc_page_count + 1
+    page_map: dict[str, int] = {}
+    for unit in content_plan:
+        if unit["text_pages"] or unit["media_count"]:
+            page_map[unit["date"]] = next_page
+        next_page += len(unit["text_pages"]) + int(unit["media_count"])
+    if final_review_pages:
+        page_map["__final_review__"] = next_page
+        next_page += len(final_review_pages)
+    total_pages = next_page - 1
+
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(
+        buffer,
+        pagesize=(float(page_config["width"]), float(page_config["height"])),
+    )
+    pdf.setTitle("ePortfolio")
+
+    links: list[dict[str, Any]] = []
+    media_pages: list[dict[str, Any] | None] = []
+    page_number = 1
+
+    _draw_cover(pdf, cover, fonts, draw_title)
+    _finish_page(pdf, page_number, fonts)
+    media_pages.append(None)
+    page_number += 1
+
+    for toc_index, toc_items in enumerate(toc_pages, start=1):
+        _draw_toc_page(
+            pdf,
+            toc_items,
+            toc_index,
+            toc_page_count,
+            page_map,
+            fonts,
+            links,
+            page_number - 1,
+        )
+        _finish_page(pdf, page_number, fonts)
+        media_pages.append(None)
+        page_number += 1
+
+    for unit in content_plan:
+        date_key = unit["date"]
+        text_pages = unit["text_pages"]
+        text_total = len(text_pages)
+        for page_index, page_lines in enumerate(text_pages):
+            header = _format_date(date_key)
+            if text_total > 1:
+                header += f" ({page_index + 1}/{text_total})"
+            _draw_entry_page(pdf, page_lines, header, fonts)
+            _finish_page(pdf, page_number, fonts)
+            media_pages.append(None)
+            page_number += 1
+
+        items = unit["media"]
+        media_total = int(unit["media_count"])
         media_index = 0
         for item in items:
             stream_count = int(item["pages"])
@@ -840,10 +1335,23 @@ def _build_overlay(
                             "page_index": source_page,
                         }
                     )
-                pdf.showPage()
+                _finish_page(pdf, page_number, fonts)
+                page_number += 1
+
+    final_total = len(final_review_pages)
+    for page_index, page_lines in enumerate(final_review_pages):
+        header = str(PDF_CONFIG["finalReview"]["title"])
+        if final_total > 1:
+            header += f" ({page_index + 1}/{final_total})"
+        _draw_entry_page(pdf, page_lines, header, fonts)
+        _finish_page(pdf, page_number, fonts)
+        media_pages.append(None)
+        page_number += 1
 
     pdf.save()
-    return buffer.getvalue(), media_pages
+    if page_number - 1 != total_pages:
+        raise ExportError("The generated PDF page count is inconsistent.")
+    return buffer.getvalue(), media_pages, links
 
 
 def _merge_template(
@@ -851,6 +1359,7 @@ def _merge_template(
     overlay_bytes: bytes,
     output_path: Path,
     media_pages: list[dict[str, Any] | None] | None = None,
+    links: list[dict[str, Any]] | None = None,
 ) -> None:
     try:
         template_bytes = template_path.read_bytes()
@@ -910,6 +1419,25 @@ def _merge_template(
 
     if len(writer.pages) != len(overlay.pages):
         raise ExportError("The PDF merge produced an unexpected page count.")
+
+    if links:
+        if Link is None:
+            raise ExportError("pypdf link annotation support is missing.")
+        for link in links:
+            page_index = int(link["page_index"])
+            target_page_index = int(link["target_page_index"])
+            if not 0 <= page_index < len(writer.pages):
+                raise ExportError("A table of contents link points to an invalid page.")
+            if not 0 <= target_page_index < len(writer.pages):
+                raise ExportError("A table of contents link target is invalid.")
+            writer.add_annotation(
+                page_index,
+                Link(
+                    rect=tuple(link["rect"]),
+                    border=(0, 0, 0),
+                    target_page_index=target_page_index,
+                ),
+            )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary_name = tempfile.mkstemp(
@@ -973,6 +1501,7 @@ def export_portfolio(
     template_path: Path,
     output_path: Path | None = None,
     media_dir: Path | None = None,
+    tags_path: Path | None = None,
 ) -> Path:
     _require_dependencies()
 
@@ -983,14 +1512,20 @@ def export_portfolio(
         media_dir = entries_dir / "media"
     else:
         media_dir = Path(media_dir).expanduser()
+    if tags_path is None:
+        tags_path = entries_dir.parent / "tags.json"
+    else:
+        tags_path = Path(tags_path).expanduser()
 
     if not template_path.is_file():
         raise ExportError(f"PDF template is missing: {template_path}")
 
     cover, destination, filename_setting = _load_settings(settings_path)
+    primary_tags, secondary_tags = _load_tags(tags_path)
     entries = _load_entries(entries_dir)
     entries_by_date = {entry["date"]: entry for entry in entries}
     media_by_date = _load_media(media_dir)
+    final_review = _load_final_review(entries_dir)
     fonts = load_fonts()
 
     try:
@@ -1001,10 +1536,13 @@ def export_portfolio(
     if len(reader.pages) < 2:
         raise ExportError("The PDF template needs at least two pages.")
 
-    overlay, media_pages = _build_overlay(
+    overlay, media_pages, links = _build_overlay(
         cover,
         entries_by_date,
         media_by_date,
+        final_review,
+        primary_tags,
+        secondary_tags,
         fonts,
         draw_title=not _template_has_cover_title(reader),
     )
@@ -1016,7 +1554,7 @@ def export_portfolio(
         output_path = Path(output_path).expanduser()
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    _merge_template(template_path, overlay, output_path, media_pages)
+    _merge_template(template_path, overlay, output_path, media_pages, links)
     return output_path
 
 
@@ -1029,6 +1567,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--settings", required=True, help="Path to the state settings.json")
     parser.add_argument("--entries-dir", required=True, help="Directory containing entries/YYYY-MM-DD.md files")
     parser.add_argument("--media-dir", default="", help="Directory containing media/YYYY-MM-DD folders")
+    parser.add_argument("--tags", default="", help="Path to the state tags.json")
     parser.add_argument("--template", default=str(_default_template_path()), help="Path to the PDF template")
     parser.add_argument("--output", default="", help="Optional explicit output PDF path")
     args = parser.parse_args(argv)
@@ -1040,6 +1579,7 @@ def main(argv: list[str] | None = None) -> int:
             template_path=Path(args.template),
             output_path=Path(args.output) if args.output else None,
             media_dir=Path(args.media_dir) if args.media_dir else None,
+            tags_path=Path(args.tags) if args.tags else None,
         )
     except ExportError as exc:
         print(str(exc), file=sys.stderr)

@@ -52,11 +52,13 @@ Panel {
   readonly property color tertiaryForeground: Qt.darker(contentForeground, 1.45)
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property int panelWidth: Style.space(430)
-  readonly property int maxPanelHeight: Style.space(560)
+  readonly property int maxPanelHeight: Style.space(root.activeTab === "export" ? 760 : 560)
   readonly property bool serviceReady: root.service && root.service.ready === true
   readonly property bool settingsReady: root.service && root.service.settingsReady === true
   readonly property bool exporting: root.service && root.service.exporting === true
   readonly property bool addingMedia: root.service && root.service.importingMedia === true
+  readonly property bool openingTags: root.service && root.service.openingTags === true
+  readonly property bool writingFinalReview: root.service && root.service.writingFinalReview === true
 
   function noteTextFocus(active) {
     root.textFocusCount = Math.max(0, root.textFocusCount + (active ? 1 : -1))
@@ -365,8 +367,51 @@ Panel {
     }
   }
 
+  function openTags() {
+    if (root.busy || root.openingTags) return
+    if (!root.service) {
+      root._setStatus("Service is not available.", true)
+      return
+    }
+
+    root.busy = true
+    root._setStatus("Opening tags ...", false)
+    var started = root.service.openTags(function(ok, message) {
+      if (!root.alive) return
+      root.busy = false
+      if (ok) {
+        root.close()
+        return
+      }
+      root._setStatus(String(message || "The tags could not be opened."), true)
+    })
+    if (!started) {
+      root.busy = false
+      root._setStatus("The tags could not be opened.", true)
+    }
+  }
+
+  function writeFinalReview() {
+    if (root.writingFinalReview || root.exporting || root.addingMedia) return
+    if (!root.service) {
+      root._setStatus("Service is not available.", true)
+      return
+    }
+
+    root._setStatus("Opening final review ...", false)
+    var started = root.service.writeFinalReview(function(ok, message) {
+      if (!root.alive) return
+      if (ok) {
+        root.close()
+        return
+      }
+      root._setStatus(String(message || "The final review could not be created."), true)
+    })
+    if (!started) root._setStatus("The final review could not be started.", true)
+  }
+
   function exportPdf() {
-    if (root.exporting || root.addingMedia) return
+    if (root.exporting || root.addingMedia || root.writingFinalReview) return
     if (!root.service) {
       root._setStatus("Service is not available.", true)
       return
@@ -697,6 +742,16 @@ Panel {
 
           PanelActionButton {
             Layout.alignment: Qt.AlignVCenter
+            iconText: "\uF02B"
+            tooltipText: "Edit tags"
+            size: Style.space(28)
+            foreground: root.contentForeground
+            fontFamily: root.contentFontFamily
+            onClicked: root.openTags()
+          }
+
+          PanelActionButton {
+            Layout.alignment: Qt.AlignVCenter
             iconText: "\uF013"
             tooltipText: "Settings"
             size: Style.space(28)
@@ -874,13 +929,27 @@ Panel {
           spacing: Style.space(10)
           visible: root.activeTab === "export"
 
-          Text {
+          RowLayout {
             width: parent.width
-            text: "Export"
-            color: root.contentForeground
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.body
-            font.bold: true
+            spacing: Style.space(8)
+
+            Text {
+              Layout.fillWidth: true
+              text: "Export"
+              color: root.contentForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.body
+              font.bold: true
+            }
+
+            ActionButton {
+              Layout.alignment: Qt.AlignVCenter
+              Layout.preferredWidth: Style.space(184)
+              iconText: "\uF044"
+              label: root.writingFinalReview ? "Opening ..." : "Write Final Review"
+              enabled: !root.writingFinalReview && root.serviceReady
+              onClicked: root.writeFinalReview()
+            }
           }
 
           Text {
@@ -967,13 +1036,22 @@ Panel {
             iconText: "\uF019"
             label: root.exporting ? "Exporting ..." : "Export PDF"
             primary: true
-            enabled: !root.exporting && !root.addingMedia && root.serviceReady && root.settingsReady
+            enabled: !root.exporting && !root.addingMedia && !root.writingFinalReview && root.serviceReady && root.settingsReady
             onClicked: root.exportPdf()
           }
 
           Text {
             width: parent.width
             text: "Settings: ~/.local/state/eportfolio/settings.json"
+            color: root.tertiaryForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+            elide: Text.ElideMiddle
+          }
+
+          Text {
+            width: parent.width
+            text: "Tags: ~/.local/state/eportfolio/tags.json · Final review: entries/final-review.md"
             color: root.tertiaryForeground
             font.family: root.contentFontFamily
             font.pixelSize: Style.font.caption

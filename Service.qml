@@ -28,10 +28,14 @@ Item {
   }
   readonly property string defaultSettingsPath: pluginDir + "/conf/settings.json"
   readonly property string settingsPath: stateDir + "/settings.json"
+  readonly property string defaultTagsPath: pluginDir + "/conf/tags.json"
+  readonly property string tagsPath: stateDir + "/tags.json"
   readonly property string entriesDir: stateDir + "/entries"
   readonly property string mediaDir: stateDir + "/media"
+  readonly property string finalReviewPath: entriesDir + "/final-review.md"
   readonly property string templatePath: pluginDir + "/ePortfolioTemplate.pdf"
   readonly property string exportScriptPath: pluginDir + "/scripts/export_pdf.py"
+  readonly property string prepareEntryScriptPath: pluginDir + "/scripts/prepare_entry.py"
 
   property bool initializing: true
   property bool ready: false
@@ -40,6 +44,8 @@ Item {
   property bool settingsFallbackApplied: false
   property bool exporting: false
   property bool openingEntry: false
+  property bool openingTags: false
+  property bool writingFinalReview: false
   property bool importingMedia: false
   property string lastError: ""
 
@@ -56,6 +62,8 @@ Item {
   property var _entryCallback: null
   property string _entryPath: ""
   property var _settingsCallback: null
+  property var _tagsCallback: null
+  property var _finalReviewCallback: null
   property var _exportCallback: null
   property var _mediaCallback: null
   property var _mediaFiles: []
@@ -180,11 +188,12 @@ Item {
     root._entryCallback = callback
     touchEntryProcess.command = [
       "sh", "-c",
-      'umask 077; if [ -L "$1" ] || [ -L "$2" ] || [ -L "$3" ] || [ ! -d "$2" ] || [ ! -d "$3" ]; then exit 1; fi; if [ -e "$1" ] && [ ! -f "$1" ]; then exit 1; fi; touch -- "$1" || exit 1; if [ -L "$1" ] || [ ! -f "$1" ]; then exit 1; fi; chmod 600 -- "$1"',
+      'command -v python3 >/dev/null 2>&1 || { echo "python3 was not found" >&2; exit 127; }; exec python3 "$1" --entries-dir "$2" --tags "$3" --date "$4"',
       "eportfolio-entry",
-      root._entryPath,
-      root.stateDir,
-      root.entriesDir
+      root.prepareEntryScriptPath,
+      root.entriesDir,
+      root.tagsPath,
+      String(dateKey)
     ]
     touchEntryProcess.running = true
     return true
@@ -196,6 +205,44 @@ Item {
     root._settingsCallback = callback
     settingsCheckProcess.command = ["test", "-f", root.settingsPath]
     settingsCheckProcess.running = true
+    return true
+  }
+
+  function openTags(callback) {
+    if (root.openingTags || tagsCheckProcess.running || tagsOpenProcess.running) return false
+    root.openingTags = true
+    root.lastError = ""
+    root._tagsCallback = callback
+    tagsCheckProcess.command = [
+      "sh", "-c",
+      'umask 077; if [ -L "$1" ] || [ -L "$2" ]; then exit 1; fi; if [ ! -e "$1" ]; then cp -f --remove-destination -- "$2" "$1" || exit 1; fi; if [ -L "$1" ] || [ ! -f "$1" ]; then exit 1; fi; chmod 600 -- "$1"',
+      "eportfolio-tags",
+      root.tagsPath,
+      root.defaultTagsPath
+    ]
+    tagsCheckProcess.running = true
+    return true
+  }
+
+  function writeFinalReview(callback) {
+    if (root.writingFinalReview || root.openingEntry) return false
+    if (!root.ready) {
+      if (callback) callback(false, root.lastError || "Data directory is not ready")
+      return false
+    }
+
+    root.writingFinalReview = true
+    root.lastError = ""
+    root._finalReviewCallback = callback
+    finalReviewProcess.command = [
+      "sh", "-c",
+      'command -v python3 >/dev/null 2>&1 || { echo "python3 was not found" >&2; exit 127; }; exec python3 "$1" --entries-dir "$2" --tags "$3" --final-review',
+      "eportfolio-final-review",
+      root.prepareEntryScriptPath,
+      root.entriesDir,
+      root.tagsPath
+    ]
+    finalReviewProcess.running = true
     return true
   }
 
@@ -275,6 +322,22 @@ Item {
     if (callback) callback(ok, message)
   }
 
+  function _finishTags(ok, message) {
+    var callback = root._tagsCallback
+    root._tagsCallback = null
+    root.openingTags = false
+    if (!ok) root.lastError = String(message || "The tags could not be opened")
+    if (callback) callback(ok, message)
+  }
+
+  function _finishFinalReview(ok, message) {
+    var callback = root._finalReviewCallback
+    root._finalReviewCallback = null
+    root.writingFinalReview = false
+    if (!ok) root.lastError = String(message || "The final review could not be opened")
+    if (callback) callback(ok, message)
+  }
+
   function _finishExport(ok, message) {
     var callback = root._exportCallback
     root._exportCallback = null
@@ -307,13 +370,15 @@ Item {
     id: mkdirProcess
     command: [
       "sh", "-c",
-      'umask 077; if [ -L "$1" ] || [ -L "$2" ] || [ -L "$3" ] || [ -L "$4" ]; then exit 1; fi; mkdir -p -- "$1" "$2" "$3" || exit 1; if [ -L "$1" ] || [ -L "$2" ] || [ -L "$3" ]; then exit 1; fi; chmod 700 -- "$1" "$2" "$3" || exit 1; if [ -e "$4" ] && [ ! -f "$4" ]; then exit 1; fi; if [ ! -e "$4" ]; then if [ -f "$5" ]; then cp -f --remove-destination -- "$5" "$4" || exit 1; else : > "$4" || exit 1; fi; fi; if [ -L "$4" ] || [ ! -f "$4" ]; then exit 1; fi; chmod 600 -- "$4" || exit 1',
+      'umask 077; if [ -L "$1" ] || [ -L "$2" ] || [ -L "$3" ] || [ -L "$4" ] || [ -L "$6" ] || [ -L "$7" ]; then exit 1; fi; mkdir -p -- "$1" "$2" "$3" || exit 1; if [ -L "$1" ] || [ -L "$2" ] || [ -L "$3" ]; then exit 1; fi; chmod 700 -- "$1" "$2" "$3" || exit 1; init_file() { target=$1; default=$2; if [ -e "$target" ] && [ ! -f "$target" ]; then return 1; fi; if [ ! -e "$target" ]; then if [ -f "$default" ]; then cp -f --remove-destination -- "$default" "$target" || return 1; else : > "$target" || return 1; fi; fi; if [ -L "$target" ] || [ ! -f "$target" ]; then return 1; fi; chmod 600 -- "$target"; }; init_file "$4" "$5" || exit 1; init_file "$6" "$7" || exit 1',
       "eportfolio-init",
       root.stateDir,
       root.entriesDir,
       root.mediaDir,
       root.settingsPath,
-      root.defaultSettingsPath
+      root.defaultSettingsPath,
+      root.tagsPath,
+      root.defaultTagsPath
     ]
     running: true
     onExited: function(exitCode) {
@@ -386,9 +451,14 @@ Item {
   Process {
     id: touchEntryProcess
     running: false
+    stderr: StdioCollector {
+      id: entryStderr
+      waitForEnd: true
+    }
     onExited: function(exitCode) {
       if (exitCode !== 0) {
-        root._finishEntry(false, "The Markdown file could not be created or its location is unsafe")
+        var errorText = String(entryStderr.text || "").trim()
+        root._finishEntry(false, errorText || "The Markdown file could not be created or its location is unsafe")
         return
       }
 
@@ -423,6 +493,54 @@ Item {
         return
       }
       root._finishSettings(true, root.settingsPath)
+    }
+  }
+
+  Process {
+    id: tagsCheckProcess
+    running: false
+    onExited: function(exitCode) {
+      if (exitCode !== 0) {
+        root._finishTags(false, "Tags file is missing or unsafe: " + root.tagsPath)
+        return
+      }
+      tagsOpenProcess.command = ["xdg-open", root.tagsPath]
+      tagsOpenProcess.running = true
+    }
+  }
+
+  Process {
+    id: tagsOpenProcess
+    running: false
+    onExited: function(exitCode) {
+      if (exitCode !== 0) {
+        root._finishTags(false, "The tags could not be opened")
+        return
+      }
+      root._finishTags(true, root.tagsPath)
+    }
+  }
+
+  Process {
+    id: finalReviewProcess
+    running: false
+    stderr: StdioCollector {
+      id: finalReviewStderr
+      waitForEnd: true
+    }
+    onExited: function(exitCode) {
+      if (exitCode !== 0) {
+        var errorText = String(finalReviewStderr.text || "").trim()
+        root._finishFinalReview(false, errorText || "The final review could not be created")
+        return
+      }
+
+      var launched = Quickshell.execDetached(["omawrite", root.finalReviewPath])
+      if (launched === false) {
+        root._finishFinalReview(false, "omawrite was not found")
+        return
+      }
+      root._finishFinalReview(true, root.finalReviewPath)
     }
   }
 
@@ -477,6 +595,7 @@ Item {
         "--settings", root.settingsPath,
         "--entries-dir", root.entriesDir,
         "--media-dir", root.mediaDir,
+        "--tags", root.tagsPath,
         "--template", root.templatePath
       ]
       exportProcess.running = true

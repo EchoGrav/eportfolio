@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.echograv.eportfolio",
   "name": "ePortfolio",
-  "version": "0.13.5",
+  "version": "0.14.0",
   "author": "EchoGrav",
   "license": "MIT",
-  "description": "ePortfolio: create dated Markdown entries, attach media and export a paginated PDF from a three-page template.",
+  "description": "ePortfolio: create tagged dated Markdown entries, attach media and export a linked, paginated PDF.",
   "kinds": [
     "service",
     "bar-widget"
@@ -17,7 +17,7 @@
   },
   "barWidget": {
     "displayName": "ePortfolio",
-    "description": "Dated Markdown entries, media attachments and PDF export.",
+    "description": "Tagged dated Markdown entries, media attachments and PDF export.",
     "category": "Productivity",
     "allowMultiple": false,
     "defaultSection": "right",
