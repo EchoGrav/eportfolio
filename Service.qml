@@ -200,7 +200,7 @@ Item {
   }
 
   function openSettings(callback) {
-    if (settingsCheckProcess.running || settingsOpenProcess.running) return false
+    if (settingsCheckProcess.running) return false
     root.lastError = ""
     root._settingsCallback = callback
     settingsCheckProcess.command = ["test", "-f", root.settingsPath]
@@ -480,16 +480,8 @@ Item {
         root._finishSettings(false, "Settings file is missing: " + root.settingsPath)
         return
       }
-      settingsOpenProcess.command = ["xdg-open", root.settingsPath]
-      settingsOpenProcess.running = true
-    }
-  }
-
-  Process {
-    id: settingsOpenProcess
-    running: false
-    onExited: function(exitCode) {
-      if (exitCode !== 0) {
+      var launched = Quickshell.execDetached(["xdg-open", root.settingsPath])
+      if (launched === false) {
         root._finishSettings(false, "The settings could not be opened")
         return
       }

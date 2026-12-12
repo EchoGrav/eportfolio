@@ -34,11 +34,23 @@ DEFAULT_SETTINGS = {
     "destination": "~/Documents/",
     "filename": "ePortfolio-{date}.pdf",
 }
-LEGACY_DEFAULT_TAGS = {
-    "schemaVersion": 1,
-    "primary": ["School", "Projects"],
-    "secondary": ["Reflection", "Research"],
-}
+LEGACY_DEFAULT_TAGS = (
+    {
+        "schemaVersion": 1,
+        "primary": ["School", "Projects"],
+        "secondary": ["Reflection", "Research"],
+    },
+    {
+        "schemaVersion": 1,
+        "_help": "Copy tags from _examples into primary or secondary to activate them.",
+        "primary": [],
+        "secondary": [],
+        "_examples": {
+            "primary": ["School", "Projects"],
+            "secondary": ["Reflection", "Research"],
+        },
+    },
+)
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -166,7 +178,9 @@ def _migrate_tags(tags_path: Path, default_tags_path: Path) -> bool:
         return False
     current = _read_json(tags_path)
     replacement = _read_json(default_tags_path)
-    if current != LEGACY_DEFAULT_TAGS or not isinstance(replacement, dict):
+    if not any(current == legacy for legacy in LEGACY_DEFAULT_TAGS):
+        return False
+    if not isinstance(replacement, dict):
         return False
     _write_json(tags_path, replacement)
     return True

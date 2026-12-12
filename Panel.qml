@@ -80,6 +80,12 @@ Panel {
     root._setStatus("", false)
   }
 
+  function _showLaunchError(message, fallback) {
+    if (!root.alive) return
+    root._setStatus(String(message || fallback || "The window could not be opened."), true)
+    if (!root.opened) root.controller.show()
+  }
+
   function _fileUrlToPath(url) {
     var value = String(url || "")
     if (value.indexOf("file://") === 0) value = value.substring(7)
@@ -181,18 +187,15 @@ Panel {
 
     root.busy = true
     root._setStatus("Opening entry ...", false)
+    root.close()
     var started = root.service.openEntry(key, function(ok, message) {
       if (!root.alive) return
       root.busy = false
-      if (ok) {
-        root.close()
-        return
-      }
-      root._setStatus(String(message || "The entry could not be opened."), true)
+      if (!ok) root._showLaunchError(message, "The entry could not be opened.")
     })
     if (!started && root.busy) {
       root.busy = false
-      root._setStatus("The entry could not be opened.", true)
+      root._showLaunchError("", "The entry could not be opened.")
     }
   }
 
@@ -238,7 +241,6 @@ Panel {
     root.mediaRulePending = false
     mediaRuleTimer.stop()
     mediaDialog.open()
-    mediaPickerTimer.restart()
     mediaFloatTimer.restart()
   }
 
@@ -282,7 +284,6 @@ Panel {
   }
 
   function _handleMediaRejected() {
-    mediaPickerTimer.stop()
     mediaFloatTimer.stop()
     mediaRuleTimer.stop()
     root.mediaRulePending = false
@@ -312,11 +313,13 @@ Panel {
     root.mediaFloatSettled = 0
     root.mediaPickerOpen = true
     root.mediaRulePending = true
-    root._installMediaWindowRule()
+    root.close()
+    Qt.callLater(function() {
+      if (root.alive && root.mediaPickerOpen) root._installMediaWindowRule()
+    })
   }
 
   function _handleMediaAccepted() {
-    mediaPickerTimer.stop()
     mediaFloatTimer.stop()
     mediaRuleTimer.stop()
     root.mediaRulePending = false
@@ -352,18 +355,15 @@ Panel {
 
     root.busy = true
     root._setStatus("Opening settings ...", false)
+    root.close()
     var started = root.service.openSettings(function(ok, message) {
       if (!root.alive) return
       root.busy = false
-      if (ok) {
-        root.close()
-        return
-      }
-      root._setStatus(String(message || "The settings could not be opened."), true)
+      if (!ok) root._showLaunchError(message, "The settings could not be opened.")
     })
     if (!started) {
       root.busy = false
-      root._setStatus("The settings could not be opened.", true)
+      root._showLaunchError("", "The settings could not be opened.")
     }
   }
 
@@ -376,18 +376,15 @@ Panel {
 
     root.busy = true
     root._setStatus("Opening tags ...", false)
+    root.close()
     var started = root.service.openTags(function(ok, message) {
       if (!root.alive) return
       root.busy = false
-      if (ok) {
-        root.close()
-        return
-      }
-      root._setStatus(String(message || "The tags could not be opened."), true)
+      if (!ok) root._showLaunchError(message, "The tags could not be opened.")
     })
     if (!started) {
       root.busy = false
-      root._setStatus("The tags could not be opened.", true)
+      root._showLaunchError("", "The tags could not be opened.")
     }
   }
 
@@ -399,15 +396,12 @@ Panel {
     }
 
     root._setStatus("Opening final review ...", false)
+    root.close()
     var started = root.service.writeFinalReview(function(ok, message) {
       if (!root.alive) return
-      if (ok) {
-        root.close()
-        return
-      }
-      root._setStatus(String(message || "The final review could not be created."), true)
+      if (!ok) root._showLaunchError(message, "The final review could not be opened.")
     })
-    if (!started) root._setStatus("The final review could not be started.", true)
+    if (!started) root._showLaunchError("", "The final review could not be started.")
   }
 
   function exportPdf() {
@@ -458,14 +452,6 @@ Panel {
     id: mediaRuleTimer
     interval: 300
     onTriggered: root._openMediaPicker()
-  }
-
-  Timer {
-    id: mediaPickerTimer
-    interval: 220
-    onTriggered: {
-      if (root.mediaPickerOpen) root.close()
-    }
   }
 
   Timer {

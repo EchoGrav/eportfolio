@@ -586,14 +586,15 @@ def _normalize_tag_labels(values: Any) -> list[str]:
     labels: list[str] = []
     seen: set[str] = set()
     for value in values:
-        label = str(value or "").strip()
-        if label == "":
-            continue
-        key = label.casefold()
-        if key in seen:
-            continue
-        seen.add(key)
-        labels.append(label)
+        for part in re.split(r"[\n,]+", str(value or "")):
+            label = part.strip()
+            if label == "":
+                continue
+            key = label.casefold()
+            if key in seen:
+                continue
+            seen.add(key)
+            labels.append(label)
     return labels
 
 

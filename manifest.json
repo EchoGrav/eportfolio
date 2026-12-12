@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.echograv.eportfolio",
   "name": "ePortfolio",
-  "version": "0.14.1",
+  "version": "0.14.2",
   "author": "EchoGrav",
   "license": "MIT",
   "description": "ePortfolio: create tagged dated Markdown entries, attach media and export a linked, paginated PDF.",

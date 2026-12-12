@@ -77,14 +77,16 @@ omarchy-shell shell rescanPlugins
 
 ## Usage
 
-Click the ePortfolio icon to open the panel. The panel has two tabs.
+Click the ePortfolio icon to open the panel. The panel has two tabs. Buttons
+that open an editor or file chooser close the panel first, then hand over to the
+external window.
 
 ### New / Add
 
 The date fields default to today. `Create & open` creates
 `~/.local/state/eportfolio/entries/YYYY-MM-DD.md` if it does not exist and
 opens it with `omawrite`. New files start with a large date heading, the
-configured tag checklist and a separator:
+configured tag checklist and a `---` separator:
 
 ```markdown
 # 07.12.2026
@@ -104,13 +106,14 @@ configured tag checklist and a separator:
 Today I worked on ...
 ```
 
-Mark a tag with `[x]` to assign it to the entry. Existing entries keep their
-content; opening them adds the date heading, missing tag checkboxes and the
-separator if needed. Checked tags are preserved, unchecked tags removed from the
-configuration are dropped, and newly configured tags are appended the next time
-the entry is opened. The tag button next to the settings icon opens
-`~/.local/state/eportfolio/tags.json` in the system editor. Tags are grouped in
-`primary` (topic) and `secondary` (content) lists.
+Mark a tag with `[x]` to assign it to the entry. The `---` line separates the
+date/tag metadata from the entry body and is not rendered in the PDF.
+
+Existing entries keep their body; opening them adds the date heading, missing
+tag checkboxes and the separator if needed. Checked tags are preserved,
+unchecked tags removed from the configuration are dropped, and newly configured
+tags are appended the next time the entry is opened. An existing date heading is
+not overwritten.
 
 `Add media` opens the native system file chooser with multi-selection. Selected
 images and PDFs are copied to:
@@ -205,34 +208,40 @@ Tags are stored in:
 ~/.local/state/eportfolio/tags.json
 ```
 
-The format has separate primary (topic) and secondary (content) lists:
+The tag button next to the settings icon closes the panel and opens this file in
+the system editor. The initial file has two empty strings:
 
 ```json
 {
   "schemaVersion": 1,
-  "_help": "Copy tags from _examples into primary or secondary to activate them.",
-  "primary": [],
-  "secondary": [],
-  "_examples": {
-    "primary": [
-      "School",
-      "Projects"
-    ],
-    "secondary": [
-      "Reflection",
-      "Research"
-    ]
-  }
+  "primary": "",
+  "secondary": ""
 }
 ```
 
-JSON has no comment syntax. The `_examples` object is ignored and documents the
-previous default tags; only labels in `primary` and `secondary` are active. The
-initial `conf/tags.json` therefore ships with empty active lists and commented
-examples, so new entries contain no checklist until tags are configured. An
-unchanged 0.14.0 default tags file is upgraded once to this example-only
-default. Edit the state file with the tag button in the panel; new tags are
-added to entry checklists the next time an entry is opened.
+`primary` is for topic tags and `secondary` is for content tags. Enter tags in
+the strings separated by commas or newlines:
+
+```json
+{
+  "schemaVersion": 1,
+  "primary": "School, Projects",
+  "secondary": "Reflection, Research"
+}
+```
+
+Leave a string empty if that group should have no tags. Arrays such as
+`["School", "Projects"]` are still accepted. After saving the file, reopen an
+entry to add the new tag checkboxes. Existing checked tags are never lost;
+unchecked tags that are no longer configured are removed from the entry.
+
+Mark a tag in an entry by changing its checkbox from `- [ ]` to `- [x]`. The
+table of contents groups entries by primary tags first, then secondary tags; an
+entry with multiple checked tags appears under each matching group.
+
+`conf/tags.json` is only the initial default. Unchanged default files from older
+plugin versions are migrated automatically. Tags that were already active in an
+entry but are removed from the configuration stay checked in that entry.
 
 Move the bar widget with:
 
