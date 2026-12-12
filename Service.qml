@@ -36,6 +36,8 @@ Item {
   readonly property string templatePath: pluginDir + "/ePortfolioTemplate.pdf"
   readonly property string exportScriptPath: pluginDir + "/scripts/export_pdf.py"
   readonly property string prepareEntryScriptPath: pluginDir + "/scripts/prepare_entry.py"
+  readonly property string checkDependenciesScriptPath: pluginDir + "/scripts/check_dependencies.py"
+  readonly property string installDependenciesScriptPath: pluginDir + "/scripts/install_dependencies.sh"
 
   property bool initializing: true
   property bool ready: false
@@ -47,6 +49,11 @@ Item {
   property bool openingTags: false
   property bool writingFinalReview: false
   property bool importingMedia: false
+  property bool dependenciesChecked: false
+  property bool checkingDependencies: false
+  property bool installingDependencies: false
+  property var missingDependencies: []
+  readonly property bool dependenciesMissing: missingDependencies.length > 0
   property string lastError: ""
 
   readonly property var mediaSuffixes: [
@@ -246,6 +253,43 @@ Item {
     return true
   }
 
+  function checkDependencies() {
+    if (root.checkingDependencies) return false
+    root.checkingDependencies = true
+    checkDependenciesProcess.command = [
+      "sh", "-c",
+      'if ! command -v python3 >/dev/null 2>&1 || [ ! -f "$1" ]; then printf "python\npython-charset-normalizer\npython-pillow\npython-pypdf\npython-reportlab\n"; exit 0; fi; exec python3 "$1"',
+      "eportfolio-dependencies",
+      root.checkDependenciesScriptPath
+    ]
+    checkDependenciesProcess.running = true
+    return true
+  }
+
+  function installDependencies(callback) {
+    if (root.installingDependencies) return false
+    if (!root.dependenciesMissing) {
+      if (callback) callback(false, "No dependencies are missing")
+      return false
+    }
+
+    root.installingDependencies = true
+    root.lastError = ""
+    var scriptPath = root.installDependenciesScriptPath
+    var launched = Quickshell.execDetached(["omarchy-launch-terminal", "bash", scriptPath])
+    if (launched === false) {
+      launched = Quickshell.execDetached(["xdg-terminal-exec", "bash", scriptPath])
+    }
+    root.installingDependencies = false
+    if (launched === false) {
+      root.lastError = "No terminal launcher was found"
+      if (callback) callback(false, root.lastError)
+      return false
+    }
+    if (callback) callback(true, scriptPath)
+    return true
+  }
+
   function importMedia(dateKey, paths, callback) {
     if (root.importingMedia) return false
     if (!EntryDate.isValidKey(dateKey)) {
@@ -407,8 +451,60 @@ Item {
       root.initializing = false
       root.ready = true
       root.lastError = ""
-      Qt.callLater(function() { settingsFile.reload() })
+      Qt.callLater(function() {
+        settingsFile.reload()
+        root.checkDependencies()
+      })
     }
+  }
+
+  Process {
+    id: checkDependenciesProcess
+    running: false
+    stdout: StdioCollector {
+      id: dependenciesStdout
+      waitForEnd: true
+    }
+    stderr: StdioCollector {
+      id: dependenciesStderr
+      waitForEnd: true
+    }
+    onExited: function(exitCode) {
+      root.checkingDependencies = false
+      root.dependenciesChecked = true
+      if (exitCode !== 0) {
+        var errorText = String(dependenciesStderr.text || "").trim()
+        root.lastError = errorText || "The dependency check failed"
+        root.missingDependencies = [
+          "python",
+          "python-charset-normalizer",
+          "python-pillow",
+          "python-pypdf",
+          "python-reportlab"
+        ]
+        return
+      }
+
+      var output = String(dependenciesStdout.text || "").trim()
+      var packages = []
+      if (output !== "") {
+        var lines = output.split("\n")
+        for (var index = 0; index < lines.length; index++) {
+          var packageName = String(lines[index]).trim()
+          if (packageName !== "" && packages.indexOf(packageName) === -1) {
+            packages.push(packageName)
+          }
+        }
+      }
+      root.missingDependencies = packages
+    }
+  }
+
+  Timer {
+    interval: 10000
+    repeat: true
+    running: root.ready && root.dependenciesChecked && root.dependenciesMissing && !root.checkingDependencies
+    onTriggered: root.checkDependencies()
   }
 
   FileView {

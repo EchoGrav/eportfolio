@@ -31,20 +31,46 @@ current Arch/Omarchy package versions at the time of writing.
 | POSIX shell + coreutils | `sh`, `cp`, `mkdir`, `touch`, `test` | Yes, via `base` | State, entry and media handling |
 | Python | `3.14.10-1` | Yes, via `python-gobject` | PDF export and state migration |
 | pip | `26.2.2-1` | No, only for the optional pip install | Install the pinned PDF packages |
-| ReportLab | `5.1.2-1` | No, install manually | PDF layout, fonts and page merging |
-| pypdf | `7.2.0-1` | No, install manually | Read and merge existing PDFs |
-| Pillow | `13.0.0-1` | No, install manually | Image decoding and PDF embedding |
-| charset-normalizer | `3.5.1-1` | No, installed automatically with ReportLab | Transitive ReportLab dependency |
+| ReportLab | `5.1.2-1` | No, offered in the panel | PDF layout, fonts and page merging |
+| pypdf | `7.2.0-1` | No, offered in the panel | Read and merge existing PDFs |
+| Pillow | `13.0.0-1` | No, offered in the panel | Image decoding and PDF embedding |
+| charset-normalizer | `3.5.1-1` | No, offered in the panel | Transitive ReportLab dependency |
 
-All required runtime system packages in the table are preinstalled. The only
-required manual additions are the three PDF Python packages:
+All required runtime system packages in the table are preinstalled. The PDF
+Python packages are checked automatically on startup. If one is missing, the
+panel shows `Missing dependencies detected.` and an `Install dependencies`
+button. The button opens a terminal and the Omarchy authorization dialog before
+anything is installed.
 
-```sh
-sudo pacman -S --needed python-reportlab python-pypdf python-pillow
+The terminal first lists the missing packages and the exact command, for
+example:
+
+```text
+Missing packages:
+  - python-pypdf
+
+Full command (Omarchy will ask for your password before running it):
+  /usr/bin/pkexec /usr/bin/pacman -S --needed --noconfirm python-pypdf
+
+The full pacman output will be shown below.
 ```
 
-`python-charset-normalizer` is installed automatically as a dependency of
-ReportLab. Pillow must include JPEG, PNG, WebP, GIF, BMP and TIFF codecs; Arch's
+The command uses a fixed allowlist of `python`, `python-charset-normalizer`,
+`python-pillow`, `python-pypdf` and `python-reportlab`; it never executes
+arbitrary user input. `pkexec` lets Omarchy show its native password prompt with
+the exact command. After authorization, pacman's full output stays visible in
+the terminal, followed by the exit status and a new dependency check. While
+packages are missing, the startup check repeats every 10 seconds so the warning
+disappears after a successful installation.
+
+The same packages can be installed manually:
+
+```sh
+sudo pacman -S --needed python-reportlab python-pypdf python-pillow python-charset-normalizer
+```
+
+The check uses Python's module finder, so pip-installed packages are recognized
+as well. Pillow must include JPEG, PNG, WebP, GIF, BMP and TIFF codecs; Arch's
 `python-pillow` package includes them, and `libwebp` is already present through
 Chromium.
 
@@ -171,7 +197,9 @@ Helvetica.
 ## Dependencies
 
 All required packages, exact tested versions and installation commands are
-listed under [Requirements](#requirements).
+listed under [Requirements](#requirements). Missing PDF dependencies are
+detected on startup and can be installed from the panel with a transparent
+terminal workflow and Omarchy's `pkexec` password dialog.
 
 ## Configure
 

@@ -59,6 +59,8 @@ Panel {
   readonly property bool addingMedia: root.service && root.service.importingMedia === true
   readonly property bool openingTags: root.service && root.service.openingTags === true
   readonly property bool writingFinalReview: root.service && root.service.writingFinalReview === true
+  readonly property bool dependenciesMissing: root.service && root.service.dependenciesMissing === true
+  readonly property var missingDependencies: root.service ? (root.service.missingDependencies || []) : []
 
   function noteTextFocus(active) {
     root.textFocusCount = Math.max(0, root.textFocusCount + (active ? 1 : -1))
@@ -385,6 +387,26 @@ Panel {
     if (!started) {
       root.busy = false
       root._showLaunchError("", "The tags could not be opened.")
+    }
+  }
+
+  function installDependencies() {
+    if (!root.service) {
+      root._setStatus("Service is not available.", true)
+      return
+    }
+    if (!root.dependenciesMissing) return
+
+    var started = root.service.installDependencies(function(ok, message) {
+      if (!root.alive) return
+      if (ok) {
+        root.close()
+        return
+      }
+      root._setStatus(String(message || "The dependency installation could not be started."), true)
+    })
+    if (!started && root.statusText === "") {
+      root._setStatus("The dependency installation could not be started.", true)
     }
   }
 
@@ -769,6 +791,62 @@ Panel {
             label: "Export"
             active: root.activeTab === "export"
             onClicked: root.setTab("export")
+          }
+        }
+
+        Rectangle {
+          width: parent.width
+          height: dependencyCol.implicitHeight + Style.space(20)
+          visible: root.dependenciesMissing
+          radius: Style.space(6)
+          color: Qt.alpha(Commons.Color.urgent, 0.12)
+          border.width: 1
+          border.color: Qt.alpha(Commons.Color.urgent, 0.35)
+
+          ColumnLayout {
+            id: dependencyCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.leftMargin: Style.space(10)
+            anchors.rightMargin: Style.space(10)
+            spacing: Style.space(6)
+
+            Text {
+              Layout.fillWidth: true
+              text: "Missing dependencies detected."
+              color: Commons.Color.urgent
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.bodySmall
+              font.bold: true
+              wrapMode: Text.Wrap
+            }
+
+            Text {
+              Layout.fillWidth: true
+              text: "Missing packages: " + root.missingDependencies.join(", ")
+              color: root.secondaryForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.Wrap
+            }
+
+            Text {
+              Layout.fillWidth: true
+              text: "The installation opens a terminal, shows the exact command and pacman output, and asks for your password through Omarchy."
+              color: root.tertiaryForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.Wrap
+            }
+
+            ActionButton {
+              Layout.fillWidth: true
+              iconText: "\uF019"
+              label: "Install dependencies"
+              primary: true
+              onClicked: root.installDependencies()
+            }
           }
         }
 
