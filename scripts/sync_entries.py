@@ -16,11 +16,16 @@ from pathlib import Path
 
 DATE_KEY_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DATE_HEADING_PATTERN = re.compile(r"^#\s+\d{1,2}\.\d{1,2}\.\d{4}\s*$")
+DATE_HEADING_PARTS_PATTERN = re.compile(r"^#\s+(\d{1,2})\.(\d{1,2})\.(\d{4})\s*$")
+ISO_DATE_HEADING_PARTS_PATTERN = re.compile(r"^#\s+(\d{4}-\d{2}-\d{2})\s*$")
 ENTRY_START_PATTERN = re.compile(
     r"^\s*<!--\s*eportfolio:entry\s+(\d{4}-\d{2}-\d{2})\s*-->\s*$"
 )
 ENTRY_END_PATTERN = re.compile(r"^\s*<!--\s*/eportfolio:entry\s*-->\s*$")
-DEFAULT_PREAMBLE = """# ePortfolio - All entries
+ENTRY_SEPARATOR_PATTERN = re.compile(r"^-{7}\s*$")
+ENTRY_SEPARATOR = "-------"
+DEFAULT_PREAMBLE = "# ePortfolio - All entries"
+LEGACY_DEFAULT_PREAMBLE = """# ePortfolio - All entries
 
 This file combines all dated entries. Each block starts with
 `<!-- eportfolio:entry YYYY-MM-DD -->` and ends with
@@ -126,7 +131,7 @@ def _write_if_changed(path: Path, text: str) -> bool:
     return True
 
 
-def _parse_combined(value: str) -> tuple[str, dict[str, str], int]:
+def _parse_legacy_combined(value: str) -> tuple[str, dict[str, str], int]:
     normalized = _normalize_text(value)
     lines = normalized.split("\n")
     starts: list[tuple[int, str]] = []
@@ -164,6 +169,71 @@ def _parse_combined(value: str) -> tuple[str, dict[str, str], int]:
         block = "\n".join(lines[start + 1 : end])
         blocks[date_key] = _entry_content(date_key, block)
     return preamble, blocks, len(starts)
+
+
+def _date_key_from_heading(value: str) -> str | None:
+    stripped = value.strip()
+    match = DATE_HEADING_PARTS_PATTERN.match(stripped)
+    if match:
+        day_value, month_value, year_value = match.groups()
+        try:
+            return date(int(year_value), int(month_value), int(day_value)).isoformat()
+        except ValueError as exc:
+            raise SyncError(f"Invalid entry date heading: {stripped}") from exc
+    match = ISO_DATE_HEADING_PARTS_PATTERN.match(stripped)
+    if match:
+        try:
+            return date.fromisoformat(match.group(1)).isoformat()
+        except ValueError as exc:
+            raise SyncError(f"Invalid entry date heading: {stripped}") from exc
+    return None
+
+
+def _parse_heading_combined(value: str) -> tuple[str, dict[str, str], int]:
+    normalized = _normalize_text(value)
+    lines = normalized.split("\n")
+    starts: list[tuple[int, str]] = []
+    for index, line in enumerate(lines):
+        date_key = _date_key_from_heading(line)
+        if date_key is not None:
+            starts.append((index, date_key))
+
+    if not starts:
+        return _canonical_content(normalized), {}, 0
+
+    preamble_lines = lines[: starts[0][0]]
+    while preamble_lines and (
+        preamble_lines[-1].strip() == ""
+        or ENTRY_SEPARATOR_PATTERN.match(preamble_lines[-1])
+    ):
+        preamble_lines.pop()
+    preamble = _canonical_content("\n".join(preamble_lines))
+
+    blocks: dict[str, str] = {}
+    for position, (start, date_key) in enumerate(starts):
+        if date_key in blocks:
+            raise SyncError(f"Duplicate entry block in combined file: {date_key}")
+        limit = starts[position + 1][0] if position + 1 < len(starts) else len(lines)
+        block_lines = lines[start + 1 : limit]
+        while block_lines and (
+            block_lines[-1].strip() == ""
+            or ENTRY_SEPARATOR_PATTERN.match(block_lines[-1])
+        ):
+            block_lines.pop()
+        blocks[date_key] = _entry_content(date_key, "\n".join(block_lines))
+    return preamble, blocks, len(starts)
+
+
+def _parse_combined(value: str) -> tuple[str, dict[str, str], int]:
+    normalized = _normalize_text(value)
+    lines = normalized.split("\n")
+    if any(ENTRY_START_PATTERN.match(line) for line in lines):
+        preamble, blocks, count = _parse_legacy_combined(normalized)
+    else:
+        preamble, blocks, count = _parse_heading_combined(normalized)
+    if preamble == _canonical_content(LEGACY_DEFAULT_PREAMBLE):
+        preamble = DEFAULT_PREAMBLE
+    return preamble, blocks, count
 
 
 def _load_combined(path: Path) -> tuple[str, dict[str, str], bool]:
@@ -249,13 +319,9 @@ def _render_combined(preamble: str, entries: dict[str, str]) -> str:
         head = DEFAULT_PREAMBLE
     parts = [head]
     for date_key in sorted(entries):
-        block = (
-            f"<!-- eportfolio:entry {date_key} -->\n"
-            f"{entries[date_key].rstrip()}\n"
-            f"<!-- /eportfolio:entry -->"
-        )
-        parts.append(block)
-    return "\n\n".join(parts) + "\n"
+        parts.append(entries[date_key].rstrip())
+    separator = f"\n\n{ENTRY_SEPARATOR}\n\n"
+    return separator.join(parts) + "\n"
 
 
 @contextmanager

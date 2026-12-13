@@ -169,10 +169,14 @@ dated entry into:
 ```
 
 Opening it first synchronizes the latest individual files into the combined
-file and then opens it with `omawrite`. Each entry is marked explicitly:
+file and then opens it with `omawrite`. Entries keep their normal date heading
+and are separated with `-------`:
 
 ```markdown
-<!-- eportfolio:entry 2026-12-07 -->
+# ePortfolio - All entries
+
+-------
+
 # 07.12.2026
 
 ## Tags
@@ -181,21 +185,27 @@ file and then opens it with `omawrite`. Each entry is marked explicitly:
 ---
 
 Today I worked on ...
-<!-- /eportfolio:entry -->
+
+-------
+
+# 08.12.2026
+
+...
 ```
 
-Edit the content inside a block, or add a new block with a valid `YYYY-MM-DD`
-date to create an entry. Keep the start and end markers intact. While the file
-is open, autosaved changes are copied back to the matching
-`entries/YYYY-MM-DD.md` file shortly after saving. Changes made to individual
-entries are merged back into the combined file the next time it is opened.
+Edit the content of an entry, or add a new section with a `# DD.MM.YYYY` date
+heading to create an entry. The plugin adds the `-------` separators between
+entries automatically. While the file is open, autosaved changes are copied back
+to the matching `entries/YYYY-MM-DD.md` file shortly after saving. Changes made
+to individual entries are merged back into the combined file the next time it is
+opened. Combined files from older versions that contain marker comments are
+converted automatically.
 
 If the same entry changed in both places before a sync, the more recently
-modified file wins. Removing a block does not delete its individual entry; the
-entry is restored from its file on the next open. Text before the first entry
-block is treated as a file header and preserved; text between or after entry
-blocks is rejected to avoid silently losing content. The sync state is stored in
-`~/.local/state/eportfolio/all-entries-sync.json`.
+modified file wins. Removing an entry section does not delete its individual
+entry; the entry is restored from its file on the next open. Text before the
+first entry heading is treated as a file header and preserved. The sync state is
+stored in `~/.local/state/eportfolio/all-entries-sync.json`.
 
 ### Export
 
