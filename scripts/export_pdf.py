@@ -18,6 +18,12 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from entry_format import (
+    EntryFormatError,
+    load_tags as load_tag_config,
+    split_entry_metadata,
+)
+
 try:
     from reportlab.lib.colors import HexColor
     from reportlab.lib.utils import ImageReader
@@ -174,13 +180,6 @@ IMAGE_SUFFIXES = {
     ".tiff",
 }
 
-DATE_HEADING_PATTERN = re.compile(
-    r"^#\s+(?:\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})\s*$"
-)
-TAG_HEADING_PATTERN = re.compile(r"^##\s+Tags\s*$", re.IGNORECASE)
-TAG_SECTION_PATTERN = re.compile(r"^###\s+(Primary|Secondary)\s*$", re.IGNORECASE)
-TAG_CHECKBOX_PATTERN = re.compile(r"^[-*]\s+\[([ xX])\]\s+(.+?)\s*$")
-SEPARATOR_PATTERN = re.compile(r"^-{3,}\s*$")
 FINAL_REVIEW_HEADING_PATTERN = re.compile(
     rf"^#\s+{re.escape(str(PDF_CONFIG['finalReview']['title']))}\s*$",
     re.IGNORECASE,
@@ -578,109 +577,15 @@ def _load_settings(path: Path) -> tuple[dict[str, str], str, str]:
     return cover, destination, filename
 
 
-def _normalize_tag_labels(values: Any) -> list[str]:
-    if isinstance(values, str):
-        values = [values]
-    if not isinstance(values, list):
-        return []
-    labels: list[str] = []
-    seen: set[str] = set()
-    for value in values:
-        for part in re.split(r"[\n,]+", str(value or "")):
-            label = part.strip()
-            if label == "":
-                continue
-            key = label.casefold()
-            if key in seen:
-                continue
-            seen.add(key)
-            labels.append(label)
-    return labels
-
-
 def _load_tags(path: Path) -> tuple[list[str], list[str]]:
-    if not path.exists():
-        return [], []
-    if path.is_symlink():
-        raise ExportError(f"Tags file is a symlink: {path}")
-    if not path.is_file():
-        raise ExportError(f"Tags path is not a file: {path}")
     try:
-        raw = path.read_text(encoding="utf-8")
-        if raw.strip() == "":
-            return [], []
-        data = json.loads(raw)
-    except (OSError, ValueError) as exc:
-        raise ExportError(f"Tags file could not be read: {path} ({exc})") from exc
-    if not isinstance(data, dict):
-        raise ExportError(f"Tags file must contain a JSON object: {path}")
-
-    primary = _normalize_tag_labels(data.get("primary"))
-    secondary = _normalize_tag_labels(data.get("secondary"))
-    primary_keys = {label.casefold() for label in primary}
-    secondary = [label for label in secondary if label.casefold() not in primary_keys]
-    return primary, secondary
+        return load_tag_config(path)
+    except EntryFormatError as exc:
+        raise ExportError(str(exc)) from exc
 
 
 def _split_entry_metadata(text: str) -> tuple[str, set[str], set[str]]:
-    normalized = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
-    lines = normalized.split("\n")
-    index = 0
-    while index < len(lines) and lines[index].strip() == "":
-        index += 1
-
-    saw_date = False
-    if index < len(lines) and DATE_HEADING_PATTERN.match(lines[index].strip()):
-        saw_date = True
-        index += 1
-        while index < len(lines) and lines[index].strip() == "":
-            index += 1
-
-    primary: set[str] = set()
-    secondary: set[str] = set()
-    saw_tags = False
-    if index < len(lines) and TAG_HEADING_PATTERN.match(lines[index].strip()):
-        saw_tags = True
-        index += 1
-        section = ""
-        while index < len(lines):
-            stripped = lines[index].strip()
-            if stripped == "":
-                next_index = index + 1
-                while next_index < len(lines) and lines[next_index].strip() == "":
-                    next_index += 1
-                if next_index < len(lines) and TAG_SECTION_PATTERN.match(lines[next_index].strip()):
-                    index = next_index
-                    continue
-                break
-            section_match = TAG_SECTION_PATTERN.match(stripped)
-            if section_match:
-                section = section_match.group(1).lower()
-                index += 1
-                continue
-            if stripped.startswith("#"):
-                break
-            checkbox_match = TAG_CHECKBOX_PATTERN.match(stripped)
-            if checkbox_match:
-                if checkbox_match.group(1).lower() == "x":
-                    label = checkbox_match.group(2).strip().casefold()
-                    if section == "primary":
-                        primary.add(label)
-                    elif section == "secondary":
-                        secondary.add(label)
-                index += 1
-                continue
-            break
-        while index < len(lines) and lines[index].strip() == "":
-            index += 1
-
-    if (saw_date or saw_tags) and index < len(lines) and SEPARATOR_PATTERN.match(lines[index].strip()):
-        index += 1
-        while index < len(lines) and lines[index].strip() == "":
-            index += 1
-
-    body = "\n".join(lines[index:]).strip("\n")
-    return body, primary, secondary
+    return split_entry_metadata(text)
 
 
 def _ensure_directory(path: Path, label: str) -> None:

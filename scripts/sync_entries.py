@@ -14,16 +14,17 @@ from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
+from entry_format import EntryFormatError, load_tags, render_entry
+
 DATE_KEY_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-DATE_HEADING_PATTERN = re.compile(r"^#\s+\d{1,2}\.\d{1,2}\.\d{4}\s*$")
 DATE_HEADING_PARTS_PATTERN = re.compile(r"^#\s+(\d{1,2})\.(\d{1,2})\.(\d{4})\s*$")
 ISO_DATE_HEADING_PARTS_PATTERN = re.compile(r"^#\s+(\d{4}-\d{2}-\d{2})\s*$")
 ENTRY_START_PATTERN = re.compile(
     r"^\s*<!--\s*eportfolio:entry\s+(\d{4}-\d{2}-\d{2})\s*-->\s*$"
 )
 ENTRY_END_PATTERN = re.compile(r"^\s*<!--\s*/eportfolio:entry\s*-->\s*$")
-ENTRY_SEPARATOR_PATTERN = re.compile(r"^(?:\*{3}|-{7})\s*$")
-ENTRY_SEPARATOR = "***"
+ENTRY_SEPARATOR_PATTERN = re.compile(r"^(?:\*{3}|-{3,})\s*$")
+ENTRY_SEPARATOR = "---"
 DEFAULT_PREAMBLE = "# ePortfolio - All entries"
 LEGACY_DEFAULT_PREAMBLE = """# ePortfolio - All entries
 
@@ -42,11 +43,6 @@ def _normalize_text(value: str) -> str:
     return value.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
 
 
-def _date_heading(value: str) -> str:
-    parsed = date.fromisoformat(value)
-    return f"# {parsed.day:02d}.{parsed.month:02d}.{parsed.year:04d}"
-
-
 def _canonical_content(value: str) -> str:
     normalized = _normalize_text(value)
     lines = normalized.split("\n")
@@ -57,16 +53,13 @@ def _canonical_content(value: str) -> str:
     return "\n".join(lines) + "\n" if lines else ""
 
 
-def _entry_content(date_key: str, value: str) -> str:
-    content = _canonical_content(value)
-    lines = content.split("\n") if content else []
-    first = 0
-    while first < len(lines) and lines[first].strip() == "":
-        first += 1
-    if first >= len(lines) or not DATE_HEADING_PATTERN.match(lines[first].strip()):
-        heading = _date_heading(date_key)
-        return heading + ("\n\n" + content if content else "\n")
-    return content
+def _entry_content(
+    date_key: str,
+    value: str,
+    primary: list[str],
+    secondary: list[str],
+) -> str:
+    return render_entry(date_key, value, primary, secondary)
 
 
 def _hash(value: str) -> str:
@@ -150,7 +143,20 @@ def _write_if_changed(path: Path, text: str) -> bool:
     return True
 
 
-def _parse_legacy_combined(value: str) -> tuple[str, dict[str, str], int]:
+def _clean_preamble(lines: list[str]) -> str:
+    cleaned = list(lines)
+    while cleaned and (
+        cleaned[-1].strip() == "" or ENTRY_SEPARATOR_PATTERN.match(cleaned[-1])
+    ):
+        cleaned.pop()
+    return _canonical_content("\n".join(cleaned))
+
+
+def _parse_legacy_combined(
+    value: str,
+    primary: list[str],
+    secondary: list[str],
+) -> tuple[str, dict[str, str], int]:
     normalized = _normalize_text(value)
     lines = normalized.split("\n")
     starts: list[tuple[int, str]] = []
@@ -160,9 +166,9 @@ def _parse_legacy_combined(value: str) -> tuple[str, dict[str, str], int]:
             starts.append((index, match.group(1)))
 
     if not starts:
-        return _canonical_content(normalized), {}, 0
+        return _clean_preamble(lines), {}, 0
 
-    preamble = _canonical_content("\n".join(lines[: starts[0][0]]))
+    preamble = _clean_preamble(lines[: starts[0][0]])
     blocks: dict[str, str] = {}
     for position, (start, date_key) in enumerate(starts):
         try:
@@ -186,7 +192,7 @@ def _parse_legacy_combined(value: str) -> tuple[str, dict[str, str], int]:
             raise SyncError(f"Unexpected text after entry block: {date_key}")
 
         block = "\n".join(lines[start + 1 : end])
-        blocks[date_key] = _entry_content(date_key, block)
+        blocks[date_key] = _entry_content(date_key, block, primary, secondary)
     return preamble, blocks, len(starts)
 
 
@@ -208,7 +214,11 @@ def _date_key_from_heading(value: str) -> str | None:
     return None
 
 
-def _parse_heading_combined(value: str) -> tuple[str, dict[str, str], int]:
+def _parse_heading_combined(
+    value: str,
+    primary: list[str],
+    secondary: list[str],
+) -> tuple[str, dict[str, str], int]:
     normalized = _normalize_text(value)
     lines = normalized.split("\n")
     starts: list[tuple[int, str]] = []
@@ -218,15 +228,9 @@ def _parse_heading_combined(value: str) -> tuple[str, dict[str, str], int]:
             starts.append((index, date_key))
 
     if not starts:
-        return _canonical_content(normalized), {}, 0
+        return _clean_preamble(lines), {}, 0
 
-    preamble_lines = lines[: starts[0][0]]
-    while preamble_lines and (
-        preamble_lines[-1].strip() == ""
-        or ENTRY_SEPARATOR_PATTERN.match(preamble_lines[-1])
-    ):
-        preamble_lines.pop()
-    preamble = _canonical_content("\n".join(preamble_lines))
+    preamble = _clean_preamble(lines[: starts[0][0]])
 
     blocks: dict[str, str] = {}
     for position, (start, date_key) in enumerate(starts):
@@ -239,23 +243,38 @@ def _parse_heading_combined(value: str) -> tuple[str, dict[str, str], int]:
             or ENTRY_SEPARATOR_PATTERN.match(block_lines[-1])
         ):
             block_lines.pop()
-        blocks[date_key] = _entry_content(date_key, "\n".join(block_lines))
+        blocks[date_key] = _entry_content(
+            date_key,
+            "\n".join(block_lines),
+            primary,
+            secondary,
+        )
     return preamble, blocks, len(starts)
 
 
-def _parse_combined(value: str) -> tuple[str, dict[str, str], int]:
+def _parse_combined(
+    value: str,
+    primary: list[str],
+    secondary: list[str],
+) -> tuple[str, dict[str, str], int]:
     normalized = _normalize_text(value)
     lines = normalized.split("\n")
     if any(ENTRY_START_PATTERN.match(line) for line in lines):
-        preamble, blocks, count = _parse_legacy_combined(normalized)
+        preamble, blocks, count = _parse_legacy_combined(normalized, primary, secondary)
     else:
-        preamble, blocks, count = _parse_heading_combined(normalized)
+        preamble, blocks, count = _parse_heading_combined(
+            normalized, primary, secondary
+        )
     if preamble == _canonical_content(LEGACY_DEFAULT_PREAMBLE):
         preamble = DEFAULT_PREAMBLE
     return preamble, blocks, count
 
 
-def _load_combined(path: Path) -> tuple[str, dict[str, str], bool, bool]:
+def _load_combined(
+    path: Path,
+    primary: list[str],
+    secondary: list[str],
+) -> tuple[str, dict[str, str], bool, bool]:
     if path.is_symlink():
         raise SyncError(f"Refusing symlinked combined entries file: {path}")
     if not path.exists():
@@ -263,11 +282,15 @@ def _load_combined(path: Path) -> tuple[str, dict[str, str], bool, bool]:
     if not path.is_file():
         raise SyncError(f"Combined entries path is not a file: {path}")
     raw = _read_text(path, "combined entries file")
-    preamble, blocks, _count = _parse_combined(raw)
+    preamble, blocks, _count = _parse_combined(raw, primary, secondary)
     return preamble, blocks, True, bool(_normalize_text(raw).strip())
 
 
-def _load_entries(entries_dir: Path) -> dict[str, str]:
+def _load_entries(
+    entries_dir: Path,
+    primary: list[str],
+    secondary: list[str],
+) -> dict[str, str]:
     if entries_dir.is_symlink():
         raise SyncError(f"Refusing symlinked entries directory: {entries_dir}")
     if not entries_dir.exists():
@@ -288,7 +311,12 @@ def _load_entries(entries_dir: Path) -> dict[str, str]:
             raise SyncError(f"Refusing symlinked entry: {path}")
         if not path.is_file():
             raise SyncError(f"Entry path is not a file: {path}")
-        entries[date_key] = _entry_content(date_key, _read_text(path, f"entry {date_key}"))
+        entries[date_key] = _entry_content(
+            date_key,
+            _read_text(path, f"entry {date_key}"),
+            primary,
+            secondary,
+        )
     return entries
 
 
@@ -337,11 +365,11 @@ def _render_combined(preamble: str, entries: dict[str, str]) -> str:
     head = _canonical_content(preamble).rstrip("\n")
     if head == "":
         head = DEFAULT_PREAMBLE
-    parts = [head]
-    for date_key in sorted(entries):
-        parts.append(entries[date_key].rstrip())
-    separator = f"\n\n{ENTRY_SEPARATOR}\n\n"
-    return separator.join(parts) + "\n"
+    blocks = [entries[date_key].rstrip() for date_key in sorted(entries)]
+    if not blocks:
+        return f"{head}\n{ENTRY_SEPARATOR}\n"
+    separator = f"\n\n{ENTRY_SEPARATOR}\n"
+    return f"{head}\n{ENTRY_SEPARATOR}\n\n" + separator.join(blocks) + "\n"
 
 
 @contextmanager
@@ -398,11 +426,19 @@ def _deleted_entries(
     return set(previous) - set(combined_blocks)
 
 
-def _sync_open(entries_dir: Path, combined_path: Path, state_path: Path) -> None:
+def _sync_open(
+    entries_dir: Path,
+    combined_path: Path,
+    state_path: Path,
+    primary: list[str],
+    secondary: list[str],
+) -> None:
     previous = _load_state(state_path)
-    entries = _load_entries(entries_dir)
+    entries = _load_entries(entries_dir, primary, secondary)
     preamble, combined_blocks, combined_exists, combined_has_content = _load_combined(
-        combined_path
+        combined_path,
+        primary,
+        secondary,
     )
     combined_mtime = _mtime_ns(combined_path) if combined_exists else 0
     deleted = _deleted_entries(previous, combined_blocks, combined_has_content)
@@ -450,16 +486,24 @@ def _sync_open(entries_dir: Path, combined_path: Path, state_path: Path) -> None
     _write_state(state_path, next_state)
 
 
-def _sync_import(entries_dir: Path, combined_path: Path, state_path: Path) -> None:
+def _sync_import(
+    entries_dir: Path,
+    combined_path: Path,
+    state_path: Path,
+    primary: list[str],
+    secondary: list[str],
+) -> None:
     if combined_path.is_symlink():
         raise SyncError(f"Refusing symlinked combined entries file: {combined_path}")
     if not combined_path.exists():
         return
 
-    entries = _load_entries(entries_dir)
+    entries = _load_entries(entries_dir, primary, secondary)
     previous = _load_state(state_path)
     _preamble, combined_blocks, _combined_exists, combined_has_content = _load_combined(
-        combined_path
+        combined_path,
+        primary,
+        secondary,
     )
     if not combined_has_content:
         return
@@ -500,11 +544,17 @@ def main() -> int:
     parser.add_argument("--entries-dir", required=True)
     parser.add_argument("--combined", required=True)
     parser.add_argument("--state", required=True)
+    parser.add_argument("--tags", default="")
     args = parser.parse_args()
 
     entries_dir = Path(args.entries_dir).expanduser()
     combined_path = Path(args.combined).expanduser()
     state_path = Path(args.state).expanduser()
+    tags_path = (
+        Path(args.tags).expanduser()
+        if args.tags
+        else state_path.parent / "tags.json"
+    )
 
     try:
         _ensure_directory(entries_dir.parent, "portfolio state directory")
@@ -512,13 +562,26 @@ def main() -> int:
         _ensure_directory(state_path.parent, "sync state directory")
         if combined_path.parent.resolve() != entries_dir.resolve():
             raise SyncError("Combined entries file must be inside the entries directory")
+        primary, secondary = load_tags(tags_path)
         lock_path = state_path.with_name(state_path.name + ".lock")
         with _sync_lock(lock_path):
             if args.mode == "open":
-                _sync_open(entries_dir, combined_path, state_path)
+                _sync_open(
+                    entries_dir,
+                    combined_path,
+                    state_path,
+                    primary,
+                    secondary,
+                )
             else:
-                _sync_import(entries_dir, combined_path, state_path)
-    except (OSError, ValueError, SyncError) as exc:
+                _sync_import(
+                    entries_dir,
+                    combined_path,
+                    state_path,
+                    primary,
+                    secondary,
+                )
+    except (OSError, ValueError, SyncError, EntryFormatError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
     return 0

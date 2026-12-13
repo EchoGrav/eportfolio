@@ -114,35 +114,30 @@ over to the external window.
 The date fields default to today. `Create & open` creates
 `~/.local/state/eportfolio/entries/YYYY-MM-DD.md` if it does not exist and
 opens it with `omawrite`. Pressing Enter in any date field does the same. New
-files start with a large date heading, the configured tag checklist and a `---`
-separator:
+files start with a date heading, the configured tag checklists and the entry
+body:
 
 ```markdown
 # 07.12.2026
-
-## Tags
-
-### Primary
+## Primary Tags
 - [x] School
 - [ ] Projects
 
-### Secondary
+## Secondary Tags
 - [ ] Reflection
 - [ ] Research
-
----
 
 Today I worked on ...
 ```
 
-Mark a tag with `[x]` to assign it to the entry. The `---` line separates the
-date/tag metadata from the entry body and is not rendered in the PDF.
+Mark a tag with `[x]` to assign it to the entry. The tag sections are metadata
+and are not rendered in the PDF.
 
-Existing entries keep their body; opening them adds the date heading, missing
-tag checkboxes and the separator if needed. Checked tags are preserved,
-unchecked tags removed from the configuration are dropped, and newly configured
-tags are appended the next time the entry is opened. An existing date heading is
-not overwritten.
+Existing entries keep their body; opening them refreshes the date heading and
+tag sections. Checked tags are preserved, unchecked tags removed from the
+configuration are dropped, and newly configured tags are added in configuration
+order. The date heading is kept in sync with the entry file name. Older entries
+using `## Tags` with `### Primary` / `### Secondary` are converted when opened.
 
 `Add media` opens the native system file chooser with multi-selection. Selected
 images and PDFs are copied to:
@@ -170,37 +165,46 @@ dated entry into:
 ```
 
 Opening it first synchronizes the latest individual files into the combined
-file and then opens it with `omawrite`. Entries keep their normal date heading
-and are separated with a Markdown horizontal rule (`***`):
+file and then opens it with `omawrite`. Entries are separated by `---`:
 
 ```markdown
 # ePortfolio - All entries
-
-***
+---
 
 # 07.12.2026
-
-## Tags
+## Primary Tags
 - [x] School
+- [ ] Projects
 
----
+## Secondary Tags
+- [ ] Reflection
 
 Today I worked on ...
 
-***
-
+---
 # 08.12.2026
+## Primary Tags
+- [ ] School
+- [ ] Projects
+
+## Secondary Tags
+- [ ] Reflection
 
 ...
 ```
 
+Opening the combined file also refreshes every tag section from `tags.json`.
+Checked tags are preserved, newly configured tags are added unchecked in
+configuration order, and unchecked tags that are no longer configured are
+removed.
+
 Edit the content of an entry, or add a new section with a `# DD.MM.YYYY` date
-heading to create an entry. The plugin adds the `***` separators between entries
-automatically; older `-------` separators are converted. While the file is open,
-autosaved changes are copied back to the matching `entries/YYYY-MM-DD.md` file
-shortly after saving. Changes made to individual entries are merged back into
-the combined file the next time it is opened. Combined files from older versions
-that contain marker comments are converted automatically.
+heading to create an entry. The plugin adds the `---` separators between entries
+automatically. While the file is open, autosaved changes are copied back to the
+matching `entries/YYYY-MM-DD.md` file shortly after saving. Changes made to
+individual entries are merged back into the combined file the next time it is
+opened. Older combined files using marker comments, `***`, `-------` separators
+or the previous tag headings are converted automatically.
 
 Removing an entire dated section deletes the matching
 `entries/YYYY-MM-DD.md` file and its sync state permanently. Attached media
@@ -313,8 +317,9 @@ the strings separated by commas or newlines:
 
 Leave a string empty if that group should have no tags. Arrays such as
 `["School", "Projects"]` are still accepted. After saving the file, reopen an
-entry to add the new tag checkboxes. Existing checked tags are never lost;
-unchecked tags that are no longer configured are removed from the entry.
+entry or the combined entries file to refresh the tag sections. Existing checked
+tags are never lost; unchecked tags that are no longer configured are removed
+and newly configured tags are added unchecked in configuration order.
 
 Mark a tag in an entry by changing its checkbox from `- [ ]` to `- [x]`. The
 table of contents groups entries by primary tags first, then secondary tags; an

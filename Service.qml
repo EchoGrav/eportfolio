@@ -225,12 +225,13 @@ Item {
     allEntriesImportTimer.stop()
     allEntriesOpenProcess.command = [
       "sh", "-c",
-      'command -v python3 >/dev/null 2>&1 || { echo "python3 was not found" >&2; exit 127; }; exec python3 "$1" --mode open --entries-dir "$2" --combined "$3" --state "$4"',
+      'command -v python3 >/dev/null 2>&1 || { echo "python3 was not found" >&2; exit 127; }; exec python3 "$1" --mode open --entries-dir "$2" --combined "$3" --state "$4" --tags "$5"',
       "eportfolio-all-entries-open",
       root.syncEntriesScriptPath,
       root.entriesDir,
       root.allEntriesPath,
-      root.allEntriesStatePath
+      root.allEntriesStatePath,
+      root.tagsPath
     ]
     allEntriesOpenProcess.running = true
     return true
@@ -255,12 +256,13 @@ Item {
     }
     allEntriesImportProcess.command = [
       "sh", "-c",
-      'command -v python3 >/dev/null 2>&1 || { echo "python3 was not found" >&2; exit 127; }; exec python3 "$1" --mode import --entries-dir "$2" --combined "$3" --state "$4"',
+      'command -v python3 >/dev/null 2>&1 || { echo "python3 was not found" >&2; exit 127; }; exec python3 "$1" --mode import --entries-dir "$2" --combined "$3" --state "$4" --tags "$5"',
       "eportfolio-all-entries-import",
       root.syncEntriesScriptPath,
       root.entriesDir,
       root.allEntriesPath,
-      root.allEntriesStatePath
+      root.allEntriesStatePath,
+      root.tagsPath
     ]
     allEntriesImportProcess.running = true
     return true
