@@ -1,9 +1,10 @@
 # ePortfolio
 
 An Omarchy bar plugin for dated portfolio entries. It creates or opens daily
-Markdown files, adds a configurable primary/secondary tag checklist, attaches
-images and PDFs to a selected date, stores cover details, and exports everything
-as a paginated PDF with a linked table of contents using a bundled template.
+Markdown files, combines all entries into one editable Markdown file, adds a
+configurable primary/secondary tag checklist, attaches images and PDFs to a
+selected date, stores cover details, and exports everything as a paginated PDF
+with a linked table of contents using a bundled template.
 
 ## Preview
 
@@ -29,7 +30,7 @@ current Arch/Omarchy package versions at the time of writing.
 | xdg-desktop-portal | `1.22.1-2` | Yes | Portal service for the file chooser |
 | xdg-desktop-portal-gtk | `1.15.3-2` | Yes | Native media file chooser |
 | POSIX shell + coreutils | `sh`, `cp`, `mkdir`, `touch`, `test` | Yes, via `base` | State, entry and media handling |
-| Python | `3.14.10-1` | Yes, via `python-gobject` | PDF export and state migration |
+| Python | `3.14.10-1` | Yes, via `python-gobject` | PDF export, state migration and combined-entry sync |
 | pip | `26.2.2-1` | No, only for the optional pip install | Install the pinned PDF packages |
 | ReportLab | `5.1.2-1` | No, offered in the panel | PDF layout, fonts and page merging |
 | pypdf | `7.2.0-1` | No, offered in the panel | Read and merge existing PDFs |
@@ -103,9 +104,10 @@ omarchy-shell shell rescanPlugins
 
 ## Usage
 
-Click the ePortfolio icon to open the panel. The panel has two tabs. Buttons
-that open an editor or file chooser close the panel first, then hand over to the
-external window.
+Click the ePortfolio icon to open the panel. The panel has two tabs. The list
+icon opens all entries together, followed by the tags and settings buttons.
+Buttons that open an editor or file chooser close the panel first, then hand
+over to the external window.
 
 ### New / Add
 
@@ -156,6 +158,44 @@ picker title and portal class, so it opens floating and centered at `875x600`
 from the first frame. A post-map fallback enforces the same geometry if the
 pre-map rule cannot be applied. After accepting or cancelling, the ePortfolio
 panel reopens on the previous tab and date.
+
+### Edit all entries
+
+The list button to the left of the tags and settings buttons combines every
+dated entry into:
+
+```text
+~/.local/state/eportfolio/entries/all-entries.md
+```
+
+Opening it first synchronizes the latest individual files into the combined
+file and then opens it with `omawrite`. Each entry is marked explicitly:
+
+```markdown
+<!-- eportfolio:entry 2026-12-07 -->
+# 07.12.2026
+
+## Tags
+- [x] School
+
+---
+
+Today I worked on ...
+<!-- /eportfolio:entry -->
+```
+
+Edit the content inside a block, or add a new block with a valid `YYYY-MM-DD`
+date to create an entry. Keep the start and end markers intact. While the file
+is open, autosaved changes are copied back to the matching
+`entries/YYYY-MM-DD.md` file shortly after saving. Changes made to individual
+entries are merged back into the combined file the next time it is opened.
+
+If the same entry changed in both places before a sync, the more recently
+modified file wins. Removing a block does not delete its individual entry; the
+entry is restored from its file on the next open. Text before the first entry
+block is treated as a file header and preserved; text between or after entry
+blocks is rejected to avoid silently losing content. The sync state is stored in
+`~/.local/state/eportfolio/all-entries-sync.json`.
 
 ### Export
 

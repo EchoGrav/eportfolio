@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+from contextlib import contextmanager
+from datetime import date
+from pathlib import Path
+
+DATE_KEY_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+DATE_HEADING_PATTERN = re.compile(r"^#\s+\d{1,2}\.\d{1,2}\.\d{4}\s*$")
+ENTRY_START_PATTERN = re.compile(
+    r"^\s*<!--\s*eportfolio:entry\s+(\d{4}-\d{2}-\d{2})\s*-->\s*$"
+)
+ENTRY_END_PATTERN = re.compile(r"^\s*<!--\s*/eportfolio:entry\s*-->\s*$")
+DEFAULT_PREAMBLE = """# ePortfolio - All entries
+
+This file combines all dated entries. Each block starts with
+`<!-- eportfolio:entry YYYY-MM-DD -->` and ends with
+`<!-- /eportfolio:entry -->`. Edit the contents of a block, or add a new
+block with a new date. Changes sync with the individual files in this folder.
+Removing a block does not delete its entry."""
+
+
+class SyncError(Exception):
+    pass
+
+
+def _normalize_text(value: str) -> str:
+    return value.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
+
+
+def _date_heading(value: str) -> str:
+    parsed = date.fromisoformat(value)
+    return f"# {parsed.day:02d}.{parsed.month:02d}.{parsed.year:04d}"
+
+
+def _canonical_content(value: str) -> str:
+    normalized = _normalize_text(value)
+    lines = normalized.split("\n")
+    while lines and lines[0].strip() == "":
+        lines.pop(0)
+    while lines and lines[-1].strip() == "":
+        lines.pop()
+    return "\n".join(lines) + "\n" if lines else ""
+
+
+def _entry_content(date_key: str, value: str) -> str:
+    content = _canonical_content(value)
+    lines = content.split("\n") if content else []
+    first = 0
+    while first < len(lines) and lines[first].strip() == "":
+        first += 1
+    if first >= len(lines) or not DATE_HEADING_PATTERN.match(lines[first].strip()):
+        heading = _date_heading(date_key)
+        return heading + ("\n\n" + content if content else "\n")
+    return content
+
+
+def _hash(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _mtime_ns(path: Path) -> int:
+    try:
+        return path.stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
+def _read_text(path: Path, label: str) -> str:
+    if path.is_symlink():
+        raise SyncError(f"Refusing symlinked {label}: {path}")
+    if not path.is_file():
+        raise SyncError(f"{label} is not a file: {path}")
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise SyncError(f"{label} is not UTF-8: {path}") from exc
+    except OSError as exc:
+        raise SyncError(f"{label} could not be read: {path} ({exc})") from exc
+
+
+def _write_secure(path: Path, text: str) -> None:
+    fd, temporary_name = tempfile.mkstemp(prefix=".eportfolio-sync-", dir=path.parent)
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            fd = -1
+            os.fchmod(handle.fileno(), 0o600)
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+        os.chmod(path, 0o600)
+    finally:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        if temporary.exists():
+            try:
+                temporary.unlink()
+            except OSError:
+                pass
+
+
+def _write_if_changed(path: Path, text: str) -> bool:
+    if path.is_symlink():
+        raise SyncError(f"Refusing symlinked file: {path}")
+    if path.exists():
+        if not path.is_file():
+            raise SyncError(f"Path is not a file: {path}")
+        if _read_text(path, "file") == text:
+            os.chmod(path, 0o600)
+            return False
+    _write_secure(path, text)
+    return True
+
+
+def _parse_combined(value: str) -> tuple[str, dict[str, str], int]:
+    normalized = _normalize_text(value)
+    lines = normalized.split("\n")
+    starts: list[tuple[int, str]] = []
+    for index, line in enumerate(lines):
+        match = ENTRY_START_PATTERN.match(line)
+        if match:
+            starts.append((index, match.group(1)))
+
+    if not starts:
+        return _canonical_content(normalized), {}, 0
+
+    preamble = _canonical_content("\n".join(lines[: starts[0][0]]))
+    blocks: dict[str, str] = {}
+    for position, (start, date_key) in enumerate(starts):
+        try:
+            parsed = date.fromisoformat(date_key)
+        except ValueError as exc:
+            raise SyncError(f"Invalid entry date in combined file: {date_key}") from exc
+        if parsed.isoformat() != date_key:
+            raise SyncError(f"Invalid entry date in combined file: {date_key}")
+        if date_key in blocks:
+            raise SyncError(f"Duplicate entry block in combined file: {date_key}")
+
+        limit = starts[position + 1][0] if position + 1 < len(starts) else len(lines)
+        end = None
+        for index in range(start + 1, limit):
+            if ENTRY_END_PATTERN.match(lines[index]):
+                end = index
+                break
+        if end is None:
+            raise SyncError(f"Entry block has no closing marker: {date_key}")
+        if any(line.strip() for line in lines[end + 1 : limit]):
+            raise SyncError(f"Unexpected text after entry block: {date_key}")
+
+        block = "\n".join(lines[start + 1 : end])
+        blocks[date_key] = _entry_content(date_key, block)
+    return preamble, blocks, len(starts)
+
+
+def _load_combined(path: Path) -> tuple[str, dict[str, str], bool]:
+    if path.is_symlink():
+        raise SyncError(f"Refusing symlinked combined entries file: {path}")
+    if not path.exists():
+        return DEFAULT_PREAMBLE, {}, False
+    if not path.is_file():
+        raise SyncError(f"Combined entries path is not a file: {path}")
+    preamble, blocks, _count = _parse_combined(_read_text(path, "combined entries file"))
+    return preamble, blocks, True
+
+
+def _load_entries(entries_dir: Path) -> dict[str, str]:
+    if entries_dir.is_symlink():
+        raise SyncError(f"Refusing symlinked entries directory: {entries_dir}")
+    if not entries_dir.exists():
+        raise SyncError(f"Entries directory does not exist: {entries_dir}")
+    if not entries_dir.is_dir():
+        raise SyncError(f"Entries path is not a directory: {entries_dir}")
+
+    entries: dict[str, str] = {}
+    for path in sorted(entries_dir.glob("*.md"), key=lambda item: item.name):
+        date_key = path.stem
+        if not DATE_KEY_PATTERN.match(date_key):
+            continue
+        try:
+            date.fromisoformat(date_key)
+        except ValueError:
+            continue
+        if path.is_symlink():
+            raise SyncError(f"Refusing symlinked entry: {path}")
+        if not path.is_file():
+            raise SyncError(f"Entry path is not a file: {path}")
+        entries[date_key] = _entry_content(date_key, _read_text(path, f"entry {date_key}"))
+    return entries
+
+
+def _load_state(path: Path) -> dict[str, dict[str, str]]:
+    if path.is_symlink():
+        raise SyncError(f"Refusing symlinked sync state: {path}")
+    if not path.exists():
+        return {}
+    if not path.is_file():
+        raise SyncError(f"Sync state path is not a file: {path}")
+    try:
+        raw = path.read_text(encoding="utf-8")
+        data = json.loads(raw) if raw.strip() else {}
+    except (OSError, ValueError) as exc:
+        raise SyncError(f"Sync state could not be read: {path} ({exc})") from exc
+    if not isinstance(data, dict):
+        raise SyncError(f"Sync state must contain a JSON object: {path}")
+    entries = data.get("entries", {})
+    if not isinstance(entries, dict):
+        raise SyncError(f"Sync state entries must be a JSON object: {path}")
+
+    cleaned: dict[str, dict[str, str]] = {}
+    for key, value in entries.items():
+        date_key = str(key)
+        if not DATE_KEY_PATTERN.match(date_key):
+            continue
+        if not isinstance(value, dict):
+            continue
+        cleaned[date_key] = {
+            "entryHash": str(value.get("entryHash") or ""),
+            "combinedHash": str(value.get("combinedHash") or ""),
+        }
+    return cleaned
+
+
+def _write_state(path: Path, entries: dict[str, dict[str, str]]) -> None:
+    payload = {
+        "schemaVersion": 1,
+        "entries": {key: entries[key] for key in sorted(entries)},
+    }
+    text = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    _write_if_changed(path, text)
+
+
+def _render_combined(preamble: str, entries: dict[str, str]) -> str:
+    head = _canonical_content(preamble).rstrip("\n")
+    if head == "":
+        head = DEFAULT_PREAMBLE
+    parts = [head]
+    for date_key in sorted(entries):
+        block = (
+            f"<!-- eportfolio:entry {date_key} -->\n"
+            f"{entries[date_key].rstrip()}\n"
+            f"<!-- /eportfolio:entry -->"
+        )
+        parts.append(block)
+    return "\n\n".join(parts) + "\n"
+
+
+@contextmanager
+def _sync_lock(path: Path, wait_seconds: float = 5.0):
+    if path.is_symlink():
+        raise SyncError(f"Refusing symlinked lock file: {path}")
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    except OSError as exc:
+        raise SyncError(f"Sync lock could not be opened: {path} ({exc})") from exc
+
+    try:
+        deadline = time.monotonic() + wait_seconds
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise SyncError("Another entry sync is already running")
+                time.sleep(0.05)
+        os.fchmod(fd, 0o600)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        except OSError:
+            pass
+        os.close(fd)
+
+
+def _entry_path(entries_dir: Path, date_key: str) -> Path:
+    return entries_dir / f"{date_key}.md"
+
+
+def _sync_open(entries_dir: Path, combined_path: Path, state_path: Path) -> None:
+    previous = _load_state(state_path)
+    entries = _load_entries(entries_dir)
+    preamble, combined_blocks, combined_exists = _load_combined(combined_path)
+    combined_mtime = _mtime_ns(combined_path) if combined_exists else 0
+
+    result: dict[str, str] = {}
+    for date_key in sorted(set(entries) | set(combined_blocks)):
+        entry = entries.get(date_key)
+        combined = combined_blocks.get(date_key)
+        state = previous.get(date_key, {})
+        if entry is None:
+            chosen = combined
+        elif combined is None:
+            chosen = entry
+        elif entry == combined:
+            chosen = entry
+        else:
+            entry_changed = _hash(entry) != state.get("entryHash")
+            combined_changed = _hash(combined) != state.get("combinedHash")
+            if combined_changed and not entry_changed:
+                chosen = combined
+            elif entry_changed and not combined_changed:
+                chosen = entry
+            elif not entry_changed and not combined_changed:
+                chosen = entry
+            else:
+                entry_mtime = _mtime_ns(_entry_path(entries_dir, date_key))
+                chosen = combined if combined_mtime >= entry_mtime else entry
+        if chosen is not None:
+            result[date_key] = chosen
+
+    for date_key, content in result.items():
+        _write_if_changed(_entry_path(entries_dir, date_key), content)
+
+    _write_if_changed(combined_path, _render_combined(preamble, result))
+
+    next_state = {
+        date_key: {
+            "entryHash": _hash(content),
+            "combinedHash": _hash(content),
+        }
+        for date_key, content in result.items()
+    }
+    _write_state(state_path, next_state)
+
+
+def _sync_import(entries_dir: Path, combined_path: Path, state_path: Path) -> None:
+    if combined_path.is_symlink():
+        raise SyncError(f"Refusing symlinked combined entries file: {combined_path}")
+    if not combined_path.exists():
+        return
+
+    entries = _load_entries(entries_dir)
+    previous = _load_state(state_path)
+    _preamble, combined_blocks, _combined_exists = _load_combined(combined_path)
+    combined_mtime = _mtime_ns(combined_path)
+    next_state = dict(previous)
+
+    for date_key in sorted(combined_blocks):
+        combined = combined_blocks[date_key]
+        entry = entries.get(date_key)
+        state = previous.get(date_key, {})
+        combined_changed = _hash(combined) != state.get("combinedHash")
+        entry_changed = entry is not None and _hash(entry) != state.get("entryHash")
+
+        if entry is None:
+            _write_if_changed(_entry_path(entries_dir, date_key), combined)
+            entry = combined
+        elif entry != combined and combined_changed:
+            if not entry_changed or combined_mtime >= _mtime_ns(
+                _entry_path(entries_dir, date_key)
+            ):
+                _write_if_changed(_entry_path(entries_dir, date_key), combined)
+                entry = combined
+
+        next_state[date_key] = {
+            "entryHash": _hash(entry),
+            "combinedHash": _hash(combined),
+        }
+
+    _write_state(state_path, next_state)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mode", choices=("open", "import"), required=True)
+    parser.add_argument("--entries-dir", required=True)
+    parser.add_argument("--combined", required=True)
+    parser.add_argument("--state", required=True)
+    args = parser.parse_args()
+
+    entries_dir = Path(args.entries_dir).expanduser()
+    combined_path = Path(args.combined).expanduser()
+    state_path = Path(args.state).expanduser()
+
+    try:
+        if combined_path.parent.resolve() != entries_dir.resolve():
+            raise SyncError("Combined entries file must be inside the entries directory")
+        if not state_path.parent.is_dir():
+            raise SyncError(f"Sync state directory does not exist: {state_path.parent}")
+        lock_path = state_path.with_name(state_path.name + ".lock")
+        with _sync_lock(lock_path):
+            if args.mode == "open":
+                _sync_open(entries_dir, combined_path, state_path)
+            else:
+                _sync_import(entries_dir, combined_path, state_path)
+    except (OSError, ValueError, SyncError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

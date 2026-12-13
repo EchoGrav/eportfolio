@@ -33,9 +33,12 @@ Item {
   readonly property string entriesDir: stateDir + "/entries"
   readonly property string mediaDir: stateDir + "/media"
   readonly property string finalReviewPath: entriesDir + "/final-review.md"
+  readonly property string allEntriesPath: entriesDir + "/all-entries.md"
+  readonly property string allEntriesStatePath: stateDir + "/all-entries-sync.json"
   readonly property string templatePath: pluginDir + "/ePortfolioTemplate.pdf"
   readonly property string exportScriptPath: pluginDir + "/scripts/export_pdf.py"
   readonly property string prepareEntryScriptPath: pluginDir + "/scripts/prepare_entry.py"
+  readonly property string syncEntriesScriptPath: pluginDir + "/scripts/sync_entries.py"
   readonly property string checkDependenciesScriptPath: pluginDir + "/scripts/check_dependencies.py"
   readonly property string installDependenciesScriptPath: pluginDir + "/scripts/install_dependencies.sh"
 
@@ -46,6 +49,8 @@ Item {
   property bool settingsFallbackApplied: false
   property bool exporting: false
   property bool openingEntry: false
+  property bool openingAllEntries: false
+  property string allEntriesWatchPath: ""
   property bool openingTags: false
   property bool writingFinalReview: false
   property bool importingMedia: false
@@ -68,6 +73,7 @@ Item {
   }
   property var _entryCallback: null
   property string _entryPath: ""
+  property var _allEntriesCallback: null
   property var _settingsCallback: null
   property var _tagsCallback: null
   property var _finalReviewCallback: null
@@ -179,7 +185,7 @@ Item {
   }
 
   function openEntry(dateKey, callback) {
-    if (root.openingEntry) return false
+    if (root.openingEntry || root.openingAllEntries) return false
     if (!EntryDate.isValidKey(dateKey)) {
       if (callback) callback(false, "Invalid date")
       return false
@@ -203,6 +209,60 @@ Item {
       String(dateKey)
     ]
     touchEntryProcess.running = true
+    return true
+  }
+
+  function openAllEntries(callback) {
+    if (root.openingAllEntries || root.openingEntry) return false
+    if (!root.ready) {
+      if (callback) callback(false, root.lastError || "Data directory is not ready")
+      return false
+    }
+
+    root.openingAllEntries = true
+    root.lastError = ""
+    root._allEntriesCallback = callback
+    allEntriesImportTimer.stop()
+    allEntriesOpenProcess.command = [
+      "sh", "-c",
+      'command -v python3 >/dev/null 2>&1 || { echo "python3 was not found" >&2; exit 127; }; exec python3 "$1" --mode open --entries-dir "$2" --combined "$3" --state "$4"',
+      "eportfolio-all-entries-open",
+      root.syncEntriesScriptPath,
+      root.entriesDir,
+      root.allEntriesPath,
+      root.allEntriesStatePath
+    ]
+    allEntriesOpenProcess.running = true
+    return true
+  }
+
+  function _refreshAllEntriesWatcher() {
+    if (!root.ready) return
+    root.allEntriesWatchPath = ""
+    Qt.callLater(function() { root.allEntriesWatchPath = root.allEntriesPath })
+  }
+
+  function scheduleAllEntriesImport() {
+    if (!root.ready) return
+    allEntriesImportTimer.restart()
+  }
+
+  function importAllEntries() {
+    if (!root.ready) return false
+    if (allEntriesImportProcess.running) {
+      allEntriesImportTimer.restart()
+      return false
+    }
+    allEntriesImportProcess.command = [
+      "sh", "-c",
+      'command -v python3 >/dev/null 2>&1 || { echo "python3 was not found" >&2; exit 127; }; exec python3 "$1" --mode import --entries-dir "$2" --combined "$3" --state "$4"',
+      "eportfolio-all-entries-import",
+      root.syncEntriesScriptPath,
+      root.entriesDir,
+      root.allEntriesPath,
+      root.allEntriesStatePath
+    ]
+    allEntriesImportProcess.running = true
     return true
   }
 
@@ -359,6 +419,15 @@ Item {
     if (callback) callback(ok, message)
   }
 
+  function _finishAllEntries(ok, message) {
+    var callback = root._allEntriesCallback
+    root._allEntriesCallback = null
+    root.openingAllEntries = false
+    if (!ok) root.lastError = String(message || "The combined entries could not be opened")
+    if (ok) root._refreshAllEntriesWatcher()
+    if (callback) callback(ok, message)
+  }
+
   function _finishSettings(ok, message) {
     var callback = root._settingsCallback
     root._settingsCallback = null
@@ -453,6 +522,7 @@ Item {
       root.lastError = ""
       Qt.callLater(function() {
         settingsFile.reload()
+        root.allEntriesWatchPath = root.allEntriesPath
         root.checkDependencies()
       })
     }
@@ -545,6 +615,25 @@ Item {
     }
   }
 
+  FileView {
+    id: allEntriesFile
+    path: root.ready ? root.allEntriesWatchPath : ""
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.scheduleAllEntriesImport()
+    onFileChanged: {
+      reload()
+      root.scheduleAllEntriesImport()
+    }
+  }
+
+  Timer {
+    id: allEntriesImportTimer
+    interval: 900
+    repeat: false
+    onTriggered: root.importAllEntries()
+  }
+
   Process {
     id: touchEntryProcess
     running: false
@@ -565,6 +654,47 @@ Item {
         return
       }
       root._finishEntry(true, root._entryPath)
+    }
+  }
+
+  Process {
+    id: allEntriesOpenProcess
+    running: false
+    stderr: StdioCollector {
+      id: allEntriesOpenStderr
+      waitForEnd: true
+    }
+    onExited: function(exitCode) {
+      if (exitCode !== 0) {
+        var errorText = String(allEntriesOpenStderr.text || "").trim()
+        root._finishAllEntries(false, errorText || "The combined entries could not be prepared")
+        return
+      }
+
+      var launched = Quickshell.execDetached(["omawrite", root.allEntriesPath])
+      if (launched === false) {
+        root._finishAllEntries(false, "omawrite was not found")
+        return
+      }
+      root._finishAllEntries(true, root.allEntriesPath)
+    }
+  }
+
+  Process {
+    id: allEntriesImportProcess
+    running: false
+    stderr: StdioCollector {
+      id: allEntriesImportStderr
+      waitForEnd: true
+    }
+    onExited: function(exitCode) {
+      if (exitCode === 0) return
+      var errorText = String(allEntriesImportStderr.text || "").trim()
+      if (errorText.indexOf("Another entry sync is already running") !== -1) {
+        root.scheduleAllEntriesImport()
+        return
+      }
+      root.lastError = errorText || "Combined entry changes could not be synchronized"
     }
   }
 

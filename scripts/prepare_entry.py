@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import re
 import sys
 import tempfile
+import time
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
@@ -142,6 +145,31 @@ def _strip_body_prefix(lines: list[str]) -> list[str]:
     return lines[index:]
 
 
+@contextmanager
+def _entry_lock(entries_dir: Path):
+    lock_path = entries_dir.parent / "all-entries-sync.json.lock"
+    if lock_path.is_symlink():
+        raise OSError(f"Refusing symlinked sync lock: {lock_path}")
+    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise OSError("Another entry sync is already running")
+                time.sleep(0.05)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
 def _prepare_dated_entry(entries_dir: Path, date_key: str, tags_path: Path) -> Path:
     if not DATE_KEY_PATTERN.match(date_key):
         raise ValueError(f"Invalid date key: {date_key}")
@@ -240,7 +268,8 @@ def _prepare(entries_dir_value: str, tags_value: str, date_key: str, final_revie
     if not date_key:
         raise ValueError("Either --date or --final-review is required")
     tags_path = Path(tags_value).expanduser() if tags_value else entries_dir.parent / "tags.json"
-    return _prepare_dated_entry(entries_dir, date_key, tags_path)
+    with _entry_lock(entries_dir):
+        return _prepare_dated_entry(entries_dir, date_key, tags_path)
 
 
 def main() -> int:

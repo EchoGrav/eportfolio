@@ -58,6 +58,7 @@ Panel {
   readonly property bool exporting: root.service && root.service.exporting === true
   readonly property bool addingMedia: root.service && root.service.importingMedia === true
   readonly property bool openingTags: root.service && root.service.openingTags === true
+  readonly property bool openingAllEntries: root.service && root.service.openingAllEntries === true
   readonly property bool writingFinalReview: root.service && root.service.writingFinalReview === true
   readonly property bool dependenciesMissing: root.service && root.service.dependenciesMissing === true
   readonly property var missingDependencies: root.service ? (root.service.missingDependencies || []) : []
@@ -198,6 +199,27 @@ Panel {
     if (!started && root.busy) {
       root.busy = false
       root._showLaunchError("", "The entry could not be opened.")
+    }
+  }
+
+  function openAllEntries() {
+    if (root.busy || root.openingAllEntries) return
+    if (!root.service) {
+      root._setStatus("Service is not available.", true)
+      return
+    }
+
+    root.busy = true
+    root._setStatus("Opening all entries ...", false)
+    root.close()
+    var started = root.service.openAllEntries(function(ok, message) {
+      if (!root.alive) return
+      root.busy = false
+      if (!ok) root._showLaunchError(message, "The combined entries could not be opened.")
+    })
+    if (!started) {
+      root.busy = false
+      root._showLaunchError("", "The combined entries could not be opened.")
     }
   }
 
@@ -750,6 +772,16 @@ Panel {
 
           PanelActionButton {
             Layout.alignment: Qt.AlignVCenter
+            iconText: "\uF0C9"
+            tooltipText: "Edit all entries"
+            size: Style.space(28)
+            foreground: root.contentForeground
+            fontFamily: root.contentFontFamily
+            onClicked: root.openAllEntries()
+          }
+
+          PanelActionButton {
+            Layout.alignment: Qt.AlignVCenter
             iconText: "\uF02B"
             tooltipText: "Edit tags"
             size: Style.space(28)
@@ -980,7 +1012,7 @@ Panel {
 
           Text {
             width: parent.width
-            text: "Files: ~/.local/state/eportfolio/YYYY-MM-DD.md"
+            text: "Entries: ~/.local/state/eportfolio/entries/YYYY-MM-DD.md · All: entries/all-entries.md"
             color: root.tertiaryForeground
             font.family: root.contentFontFamily
             font.pixelSize: Style.font.caption
