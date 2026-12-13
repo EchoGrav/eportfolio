@@ -113,8 +113,9 @@ over to the external window.
 
 The date fields default to today. `Create & open` creates
 `~/.local/state/eportfolio/entries/YYYY-MM-DD.md` if it does not exist and
-opens it with `omawrite`. New files start with a large date heading, the
-configured tag checklist and a `---` separator:
+opens it with `omawrite`. Pressing Enter in any date field does the same. New
+files start with a large date heading, the configured tag checklist and a `---`
+separator:
 
 ```markdown
 # 07.12.2026
@@ -170,12 +171,12 @@ dated entry into:
 
 Opening it first synchronizes the latest individual files into the combined
 file and then opens it with `omawrite`. Entries keep their normal date heading
-and are separated with `-------`:
+and are separated with a Markdown horizontal rule (`***`):
 
 ```markdown
 # ePortfolio - All entries
 
--------
+***
 
 # 07.12.2026
 
@@ -186,7 +187,7 @@ and are separated with `-------`:
 
 Today I worked on ...
 
--------
+***
 
 # 08.12.2026
 
@@ -194,18 +195,20 @@ Today I worked on ...
 ```
 
 Edit the content of an entry, or add a new section with a `# DD.MM.YYYY` date
-heading to create an entry. The plugin adds the `-------` separators between
-entries automatically. While the file is open, autosaved changes are copied back
-to the matching `entries/YYYY-MM-DD.md` file shortly after saving. Changes made
-to individual entries are merged back into the combined file the next time it is
-opened. Combined files from older versions that contain marker comments are
-converted automatically.
+heading to create an entry. The plugin adds the `***` separators between entries
+automatically; older `-------` separators are converted. While the file is open,
+autosaved changes are copied back to the matching `entries/YYYY-MM-DD.md` file
+shortly after saving. Changes made to individual entries are merged back into
+the combined file the next time it is opened. Combined files from older versions
+that contain marker comments are converted automatically.
 
-If the same entry changed in both places before a sync, the more recently
-modified file wins. Removing an entry section does not delete its individual
-entry; the entry is restored from its file on the next open. Text before the
-first entry heading is treated as a file header and preserved. The sync state is
-stored in `~/.local/state/eportfolio/all-entries-sync.json`.
+Removing an entire dated section deletes the matching
+`entries/YYYY-MM-DD.md` file and its sync state permanently. Attached media
+folders are left untouched. If the combined file is missing or empty, individual
+entries are kept and the combined file is regenerated. If the same entry changed
+in both places before a sync, the more recently modified file wins. Text before
+the first entry heading is treated as a file header and preserved. The sync
+state is stored in `~/.local/state/eportfolio/all-entries-sync.json`.
 
 ### Export
 

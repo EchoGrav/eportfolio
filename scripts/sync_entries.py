@@ -22,8 +22,8 @@ ENTRY_START_PATTERN = re.compile(
     r"^\s*<!--\s*eportfolio:entry\s+(\d{4}-\d{2}-\d{2})\s*-->\s*$"
 )
 ENTRY_END_PATTERN = re.compile(r"^\s*<!--\s*/eportfolio:entry\s*-->\s*$")
-ENTRY_SEPARATOR_PATTERN = re.compile(r"^-{7}\s*$")
-ENTRY_SEPARATOR = "-------"
+ENTRY_SEPARATOR_PATTERN = re.compile(r"^(?:\*{3}|-{7})\s*$")
+ENTRY_SEPARATOR = "***"
 DEFAULT_PREAMBLE = "# ePortfolio - All entries"
 LEGACY_DEFAULT_PREAMBLE = """# ePortfolio - All entries
 
@@ -255,15 +255,16 @@ def _parse_combined(value: str) -> tuple[str, dict[str, str], int]:
     return preamble, blocks, count
 
 
-def _load_combined(path: Path) -> tuple[str, dict[str, str], bool]:
+def _load_combined(path: Path) -> tuple[str, dict[str, str], bool, bool]:
     if path.is_symlink():
         raise SyncError(f"Refusing symlinked combined entries file: {path}")
     if not path.exists():
-        return DEFAULT_PREAMBLE, {}, False
+        return DEFAULT_PREAMBLE, {}, False, False
     if not path.is_file():
         raise SyncError(f"Combined entries path is not a file: {path}")
-    preamble, blocks, _count = _parse_combined(_read_text(path, "combined entries file"))
-    return preamble, blocks, True
+    raw = _read_text(path, "combined entries file")
+    preamble, blocks, _count = _parse_combined(raw)
+    return preamble, blocks, True, bool(_normalize_text(raw).strip())
 
 
 def _load_entries(entries_dir: Path) -> dict[str, str]:
@@ -376,14 +377,40 @@ def _entry_path(entries_dir: Path, date_key: str) -> Path:
     return entries_dir / f"{date_key}.md"
 
 
+def _delete_entry(path: Path) -> None:
+    if path.is_symlink():
+        raise SyncError(f"Refusing symlinked entry: {path}")
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        return
+    except OSError as exc:
+        raise SyncError(f"Entry could not be deleted: {path} ({exc})") from exc
+
+
+def _deleted_entries(
+    previous: dict[str, dict[str, str]],
+    combined_blocks: dict[str, str],
+    combined_has_content: bool,
+) -> set[str]:
+    if not combined_has_content:
+        return set()
+    return set(previous) - set(combined_blocks)
+
+
 def _sync_open(entries_dir: Path, combined_path: Path, state_path: Path) -> None:
     previous = _load_state(state_path)
     entries = _load_entries(entries_dir)
-    preamble, combined_blocks, combined_exists = _load_combined(combined_path)
+    preamble, combined_blocks, combined_exists, combined_has_content = _load_combined(
+        combined_path
+    )
     combined_mtime = _mtime_ns(combined_path) if combined_exists else 0
+    deleted = _deleted_entries(previous, combined_blocks, combined_has_content)
+    for date_key in sorted(deleted):
+        _delete_entry(_entry_path(entries_dir, date_key))
 
     result: dict[str, str] = {}
-    for date_key in sorted(set(entries) | set(combined_blocks)):
+    for date_key in sorted((set(entries) | set(combined_blocks)) - deleted):
         entry = entries.get(date_key)
         combined = combined_blocks.get(date_key)
         state = previous.get(date_key, {})
@@ -431,10 +458,17 @@ def _sync_import(entries_dir: Path, combined_path: Path, state_path: Path) -> No
 
     entries = _load_entries(entries_dir)
     previous = _load_state(state_path)
-    _preamble, combined_blocks, _combined_exists = _load_combined(combined_path)
+    _preamble, combined_blocks, _combined_exists, combined_has_content = _load_combined(
+        combined_path
+    )
+    if not combined_has_content:
+        return
     combined_mtime = _mtime_ns(combined_path)
-    next_state = dict(previous)
+    deleted = _deleted_entries(previous, combined_blocks, combined_has_content)
+    for date_key in sorted(deleted):
+        _delete_entry(_entry_path(entries_dir, date_key))
 
+    next_state: dict[str, dict[str, str]] = {}
     for date_key in sorted(combined_blocks):
         combined = combined_blocks[date_key]
         entry = entries.get(date_key)

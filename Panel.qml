@@ -181,6 +181,10 @@ Panel {
       root._setStatus("Service is not available.", true)
       return
     }
+    if (!root.serviceReady) {
+      root._setStatus("Service is not ready.", true)
+      return
+    }
 
     var key = EntryDate.dateKey(root.dayText, root.monthText, root.yearText)
     if (key === "") {
@@ -538,6 +542,7 @@ Panel {
     property bool readOnly: false
     signal edited(string text)
     signal committed(string text)
+    signal accepted()
 
     onValueChanged: {
       if (!input) return
@@ -575,7 +580,14 @@ Panel {
         if (input.activeFocus && text !== field.value) field.edited(text)
       }
       Keys.onEscapePressed: input.focus = false
-      Keys.onReturnPressed: input.focus = false
+      Keys.onReturnPressed: {
+        field.accepted()
+        input.focus = false
+      }
+      Keys.onEnterPressed: {
+        field.accepted()
+        input.focus = false
+      }
       onActiveFocusChanged: {
         root.noteTextFocus(activeFocus)
         if (!activeFocus && !field.readOnly) field.committed(input.text)
@@ -932,6 +944,7 @@ Panel {
                   root.dayText = text
                   root._clearStatus()
                 }
+                onAccepted: root.submitEntry()
               }
             }
 
@@ -958,6 +971,7 @@ Panel {
                   root.monthText = text
                   root._clearStatus()
                 }
+                onAccepted: root.submitEntry()
               }
             }
 
@@ -984,6 +998,7 @@ Panel {
                   root.yearText = text
                   root._clearStatus()
                 }
+                onAccepted: root.submitEntry()
               }
             }
           }
