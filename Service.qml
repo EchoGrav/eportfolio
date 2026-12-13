@@ -386,11 +386,12 @@ Item {
     root._mediaDateKey = String(dateKey)
     mkdirMediaProcess.command = [
       "sh", "-c",
-      'umask 077; if [ -L "$1" ] || [ -L "$2" ] || [ -L "$3" ] || [ ! -d "$2" ] || [ ! -d "$3" ]; then exit 1; fi; mkdir -p -- "$1" || exit 1; if [ -L "$1" ] || [ ! -d "$1" ]; then exit 1; fi; chmod 700 -- "$1"',
-      "eportfolio-media-dir",
+      'umask 077; if [ -L "$1" ] || [ -L "$2" ] || [ -L "$3" ] || [ -L "$4" ]; then exit 1; fi; mkdir -p -- "$1" "$2" "$3" "$4" || exit 1; if [ -L "$1" ] || [ -L "$2" ] || [ -L "$3" ] || [ -L "$4" ] || [ ! -d "$1" ] || [ ! -d "$2" ] || [ ! -d "$3" ] || [ ! -d "$4" ]; then exit 1; fi; chmod 700 -- "$1" "$2" "$3" "$4"',
+      "eportfolio-media-mkdir",
       root.mediaDir + "/" + root._mediaDateKey,
       root.mediaDir,
-      root.stateDir
+      root.stateDir,
+      root.entriesDir
     ]
     mkdirMediaProcess.running = true
     return true

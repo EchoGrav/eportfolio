@@ -683,6 +683,25 @@ def _split_entry_metadata(text: str) -> tuple[str, set[str], set[str]]:
     return body, primary, secondary
 
 
+def _ensure_directory(path: Path, label: str) -> None:
+    if path.is_symlink():
+        raise ExportError(f"Refusing symlinked {label}: {path}")
+    if path.exists():
+        if not path.is_dir():
+            raise ExportError(f"{label} is not a directory: {path}")
+    else:
+        try:
+            path.mkdir(mode=0o700, parents=True, exist_ok=True)
+        except OSError as exc:
+            raise ExportError(f"{label} could not be created: {path} ({exc})") from exc
+        if path.is_symlink() or not path.is_dir():
+            raise ExportError(f"{label} is not a directory: {path}")
+    try:
+        os.chmod(path, 0o700)
+    except OSError as exc:
+        raise ExportError(f"{label} permissions could not be secured: {path} ({exc})") from exc
+
+
 def _load_entries(entries_dir: Path) -> list[dict[str, Any]]:
     if not entries_dir.exists():
         raise ExportError(f"Entries directory does not exist: {entries_dir}")
@@ -1530,6 +1549,10 @@ def export_portfolio(
 
     if not template_path.is_file():
         raise ExportError(f"PDF template is missing: {template_path}")
+
+    _ensure_directory(entries_dir.parent, "portfolio state directory")
+    _ensure_directory(entries_dir, "entries directory")
+    _ensure_directory(media_dir, "media directory")
 
     cover, destination, filename_setting = _load_settings(settings_path)
     primary_tags, secondary_tags = _load_tags(tags_path)

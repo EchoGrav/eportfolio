@@ -348,10 +348,12 @@ orientations.
 ```
 
 The state tree and migration archives are owner-only: directories use `0700`
-and files use `0600`. Existing state is tightened on startup. Symlinked state,
-entries, media, settings, tags or final-review paths and symlinked entry/media
-write targets are rejected. PDF export writes to a unique private staging file
-in the destination directory and atomically replaces the target.
+and files use `0600`. Existing state is tightened on startup. Entry preparation,
+combined-entry sync, PDF export and media import recreate missing state, entries
+or media folders automatically. Symlinked state, entries, media, settings, tags
+or final-review paths and symlinked entry/media write targets are rejected. PDF
+export writes to a unique private staging file in the destination directory and
+atomically replaces the target.
 
 Only Markdown files with a valid ISO date name plus `entries/final-review.md`
 are exported. Media folders whose names are not valid ISO dates are ignored.

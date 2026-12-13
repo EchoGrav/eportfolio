@@ -80,6 +80,25 @@ def _mtime_ns(path: Path) -> int:
         return 0
 
 
+def _ensure_directory(path: Path, label: str) -> None:
+    if path.is_symlink():
+        raise SyncError(f"Refusing symlinked {label}: {path}")
+    if path.exists():
+        if not path.is_dir():
+            raise SyncError(f"{label} is not a directory: {path}")
+    else:
+        try:
+            path.mkdir(mode=0o700, parents=True, exist_ok=True)
+        except OSError as exc:
+            raise SyncError(f"{label} could not be created: {path} ({exc})") from exc
+        if path.is_symlink() or not path.is_dir():
+            raise SyncError(f"{label} is not a directory: {path}")
+    try:
+        os.chmod(path, 0o700)
+    except OSError as exc:
+        raise SyncError(f"{label} permissions could not be secured: {path} ({exc})") from exc
+
+
 def _read_text(path: Path, label: str) -> str:
     if path.is_symlink():
         raise SyncError(f"Refusing symlinked {label}: {path}")
@@ -454,10 +473,11 @@ def main() -> int:
     state_path = Path(args.state).expanduser()
 
     try:
+        _ensure_directory(entries_dir.parent, "portfolio state directory")
+        _ensure_directory(entries_dir, "entries directory")
+        _ensure_directory(state_path.parent, "sync state directory")
         if combined_path.parent.resolve() != entries_dir.resolve():
             raise SyncError("Combined entries file must be inside the entries directory")
-        if not state_path.parent.is_dir():
-            raise SyncError(f"Sync state directory does not exist: {state_path.parent}")
         lock_path = state_path.with_name(state_path.name + ".lock")
         with _sync_lock(lock_path):
             if args.mode == "open":

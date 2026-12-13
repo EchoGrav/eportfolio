@@ -145,6 +145,25 @@ def _strip_body_prefix(lines: list[str]) -> list[str]:
     return lines[index:]
 
 
+def _ensure_directory(path: Path, label: str) -> None:
+    if path.is_symlink():
+        raise OSError(f"Refusing symlinked {label}: {path}")
+    if path.exists():
+        if not path.is_dir():
+            raise OSError(f"{label} is not a directory: {path}")
+    else:
+        try:
+            path.mkdir(mode=0o700, parents=True, exist_ok=True)
+        except OSError as exc:
+            raise OSError(f"{label} could not be created: {path} ({exc})") from exc
+        if path.is_symlink() or not path.is_dir():
+            raise OSError(f"{label} is not a directory: {path}")
+    try:
+        os.chmod(path, 0o700)
+    except OSError as exc:
+        raise OSError(f"{label} permissions could not be secured: {path} ({exc})") from exc
+
+
 @contextmanager
 def _entry_lock(entries_dir: Path):
     lock_path = entries_dir.parent / "all-entries-sync.json.lock"
@@ -259,10 +278,8 @@ def _write_secure(path: Path, text: str) -> None:
 
 def _prepare(entries_dir_value: str, tags_value: str, date_key: str, final_review: bool) -> Path:
     entries_dir = Path(entries_dir_value).expanduser()
-    if entries_dir.is_symlink():
-        raise OSError(f"Refusing symlinked entries directory: {entries_dir}")
-    if not entries_dir.is_dir():
-        raise OSError(f"Entries directory does not exist: {entries_dir}")
+    _ensure_directory(entries_dir.parent, "portfolio state directory")
+    _ensure_directory(entries_dir, "entries directory")
     if final_review:
         return _prepare_final_review(entries_dir)
     if not date_key:
