@@ -201,10 +201,10 @@ def render_entry(
     tags = build_tag_block(primary, secondary, existing_primary, existing_secondary)
     parts = [date_heading(date_key)]
     parts.extend(tags)
-    if body:
-        parts.append("")
-        parts.append(body)
-    return "\n".join(parts).rstrip() + "\n"
+    content = "\n".join(parts).rstrip()
+    if not body:
+        return content + "\n\n\n"
+    return content + "\n\n" + body + "\n"
 
 
 def split_entry_metadata(value: str) -> tuple[str, set[str], set[str]]:

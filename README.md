@@ -130,8 +130,9 @@ body:
 Today I worked on ...
 ```
 
-Mark a tag with `[x]` to assign it to the entry. The tag sections are metadata
-and are not rendered in the PDF.
+New entries end with two blank lines after the tag sections so writing can
+start immediately. Mark a tag with `[x]` to assign it to the entry. The tag
+sections are metadata and are not rendered in the PDF.
 
 Existing entries keep their body; opening them refreshes the date heading and
 tag sections. Checked tags are preserved, unchecked tags removed from the
