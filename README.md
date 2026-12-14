@@ -207,13 +207,17 @@ individual entries are merged back into the combined file the next time it is
 opened. Older combined files using marker comments, `***`, `-------` separators
 or the previous tag headings are converted automatically.
 
-Removing an entire dated section deletes the matching
-`entries/YYYY-MM-DD.md` file and its sync state permanently. Attached media
-folders are left untouched. If the combined file is missing or empty, individual
-entries are kept and the combined file is regenerated. If the same entry changed
-in both places before a sync, the more recently modified file wins. Text before
-the first entry heading is treated as a file header and preserved. The sync
-state is stored in `~/.local/state/eportfolio/all-entries-sync.json`.
+Removing a dated section does not delete its standalone entry. The entry is
+preserved and restored into the combined file the next time it is opened. This
+also protects entries when the combined file is only partially saved or a date
+heading is temporarily malformed. Entry files are never deleted automatically.
+To remove an entry permanently, delete both its dated file and its section while
+the combined file is closed. Attached media folders are left untouched. If the
+combined file is missing or empty, individual entries are kept and the combined
+file is regenerated. If the same entry changed in both places before a sync, the
+more recently modified file wins. Text before the first entry heading is treated
+as a file header and preserved. The sync state is stored in
+`~/.local/state/eportfolio/all-entries-sync.json`.
 
 ### Export
 
