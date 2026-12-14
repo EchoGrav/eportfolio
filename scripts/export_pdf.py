@@ -93,7 +93,7 @@ PDF_CONFIG: dict[str, Any] = {
             "maxWidth": 500,
         },
         "subject": {
-            "x": 155.0,
+            "x": 175.0,
             "y": 430,
             "size": 30,
             "weight": "cover_regular",
