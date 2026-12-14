@@ -93,11 +93,12 @@ PDF_CONFIG: dict[str, Any] = {
             "maxWidth": 500,
         },
         "subject": {
+            "x": 137.2,
             "y": 430,
             "size": 30,
             "weight": "cover_regular",
-            "centered": True,
-            "maxWidth": 460,
+            "centered": False,
+            "maxWidth": 398,
         },
         "info": {
             "x": 82,
@@ -109,7 +110,7 @@ PDF_CONFIG: dict[str, Any] = {
             "valueSize": 16,
             "nameWeight": "cover_bold",
             "valueWeight": "cover_regular",
-            "uppercaseName": True,
+            "titleCaseName": True,
             "maxWidth": 410,
         },
     },
@@ -124,12 +125,13 @@ PDF_CONFIG: dict[str, Any] = {
         "text": {
             "x": 78,
             "y": 50,
-            "width": 481,
+            "width": 439.5,
             "height": 697,
             "padding": 12,
             "size": 12,
             "lineSpacing": 1.4,
             "weight": "entry_regular",
+            "justify": True,
         },
         "media": {
             "x": 57.25,
@@ -508,40 +510,65 @@ def _split_word(word: str, font_name: str, size: float, max_width: float) -> lis
     return chunks
 
 
-def wrap_text(text: str, font_name: str, size: float, max_width: float) -> list[str]:
+def _wrap_paragraph(
+    paragraph: str,
+    font_name: str,
+    size: float,
+    max_width: float,
+) -> list[str]:
     lines: list[str] = []
-    normalized = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
-    for paragraph in normalized.split("\n"):
-        if paragraph.strip() == "":
-            lines.append("")
+    current = ""
+    for word in paragraph.split():
+        candidate = word if current == "" else current + " " + word
+        if _string_width(candidate, font_name, size) <= max_width:
+            current = candidate
             continue
-
-        current = ""
-        for word in paragraph.split():
-            candidate = word if current == "" else current + " " + word
-            if _string_width(candidate, font_name, size) <= max_width:
-                current = candidate
-                continue
-
-            if current != "":
-                lines.append(current)
-                current = ""
-
-            if _string_width(word, font_name, size) <= max_width:
-                current = word
-                continue
-
-            chunks = _split_word(word, font_name, size, max_width)
-            if len(chunks) > 1:
-                lines.extend(chunks[:-1])
-            current = chunks[-1] if chunks else ""
 
         if current != "":
             lines.append(current)
+            current = ""
 
-    while lines and lines[-1] == "":
+        if _string_width(word, font_name, size) <= max_width:
+            current = word
+            continue
+
+        chunks = _split_word(word, font_name, size, max_width)
+        if len(chunks) > 1:
+            lines.extend(chunks[:-1])
+        current = chunks[-1] if chunks else ""
+
+    if current != "":
+        lines.append(current)
+    return lines
+
+
+def wrap_justified_lines(
+    text: str,
+    font_name: str,
+    size: float,
+    max_width: float,
+) -> list[tuple[str, bool]]:
+    lines: list[tuple[str, bool]] = []
+    normalized = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
+    for paragraph in normalized.split("\n"):
+        if paragraph.strip() == "":
+            lines.append(("", False))
+            continue
+
+        wrapped = _wrap_paragraph(paragraph, font_name, size, max_width)
+        for index, line in enumerate(wrapped):
+            lines.append((line, index < len(wrapped) - 1))
+
+    while lines and lines[-1][0] == "":
         lines.pop()
     return lines
+
+
+def wrap_text(text: str, font_name: str, size: float, max_width: float) -> list[str]:
+    return [
+        line
+        for line, _justify in wrap_justified_lines(text, font_name, size, max_width)
+    ]
 
 
 def _format_date(key: str) -> str:
@@ -763,17 +790,17 @@ def _draw_cover(
     page_center = float(page_config["width"]) / 2
 
     title = config["title"]
+    title_max_width = float(title.get("maxWidth", 500))
+    title_x = float(title["x"])
+    if title.get("centered", False):
+        title_x = page_center - title_max_width / 2
     if draw_title:
-        max_width = float(title.get("maxWidth", 500))
-        title_x = float(title["x"])
-        if title.get("centered", False):
-            title_x = page_center - max_width / 2
         _draw_bounded_text(
             pdf,
             str(title["text"]),
             title_x,
             float(title["y"]),
-            max_width,
+            title_max_width,
             fonts[title["weight"]],
             float(title["size"]),
             accent,
@@ -783,8 +810,8 @@ def _draw_cover(
     subject = config["subject"]
     if cover.get("subject", "") != "":
         max_width = float(subject.get("maxWidth", 460))
-        subject_x = float(subject.get("x", 0))
-        if subject.get("centered", True):
+        subject_x = title_x if draw_title else float(subject.get("x", title_x))
+        if subject.get("centered", False):
             subject_x = page_center - max_width / 2
         _draw_bounded_text(
             pdf,
@@ -795,13 +822,15 @@ def _draw_cover(
             fonts[subject["weight"]],
             float(subject["size"]),
             text_color,
-            centered=bool(subject.get("centered", True)),
+            centered=bool(subject.get("centered", False)),
         )
 
     info = config["info"]
     max_width = float(info.get("maxWidth", 410))
     name_text = cover.get("name", "")
-    if info.get("uppercaseName", False):
+    if info.get("titleCaseName", False):
+        name_text = name_text.title()
+    elif info.get("uppercaseName", False):
         name_text = name_text.upper()
     _draw_bounded_text(
         pdf,
@@ -850,9 +879,41 @@ def _draw_date_header(pdf: Any, text: str, fonts: dict[str, str]) -> None:
         pdf.drawString(float(date_config["x"]), date_y, text)
 
 
+def _draw_text_line(
+    pdf: Any,
+    text: str,
+    x: float,
+    baseline: float,
+    max_width: float,
+    font_name: str,
+    size: float,
+    justify: bool,
+) -> None:
+    if text == "":
+        return
+    words = text.split()
+    if not justify or len(words) < 2:
+        pdf.drawString(x, baseline, text)
+        return
+
+    widths = [_string_width(word, font_name, size) for word in words]
+    space_width = _string_width(" ", font_name, size)
+    natural_width = sum(widths) + space_width * (len(words) - 1)
+    extra = max_width - natural_width
+    if extra <= 0.01:
+        pdf.drawString(x, baseline, text)
+        return
+
+    gap = space_width + extra / (len(words) - 1)
+    cursor = x
+    for word, word_width in zip(words, widths):
+        pdf.drawString(cursor, baseline, word)
+        cursor += word_width + gap
+
+
 def _draw_entry_page(
     pdf: Any,
-    lines: list[str],
+    lines: list[str | tuple[str, bool]],
     header_text: str,
     fonts: dict[str, str],
 ) -> None:
@@ -866,17 +927,33 @@ def _draw_entry_page(
     size = float(text_config["size"])
     leading = size * float(text_config["lineSpacing"])
     top = float(text_config["y"]) + float(text_config["height"]) - padding
+    line_width = float(text_config["width"]) - 2 * padding
+    font_name = fonts[text_config["weight"]]
+    justify = bool(text_config.get("justify", False))
 
     pdf.setFillColor(text_color)
-    pdf.setFont(fonts[text_config["weight"]], size)
-    for index, line in enumerate(lines):
+    pdf.setFont(font_name, size)
+    for index, item in enumerate(lines):
+        if isinstance(item, tuple):
+            line, line_justify = item
+        else:
+            line, line_justify = item, False
         baseline = top - size - index * leading
         if baseline < float(text_config["y"]) + padding:
             break
-        pdf.drawString(float(text_config["x"]) + padding, baseline, line)
+        _draw_text_line(
+            pdf,
+            str(line),
+            float(text_config["x"]) + padding,
+            baseline,
+            line_width,
+            font_name,
+            size,
+            justify and bool(line_justify),
+        )
 
 
-def _paginate(lines: list[str], capacity: int) -> list[list[str]]:
+def _paginate(lines: list[Any], capacity: int) -> list[list[Any]]:
     if not lines:
         return [[]]
     return [lines[index:index + capacity] for index in range(0, len(lines), capacity)]
@@ -920,7 +997,7 @@ def _build_content_plan(
     for date_key in dates:
         entry = entries_by_date.get(date_key)
         if entry is not None:
-            lines = wrap_text(
+            lines = wrap_justified_lines(
                 entry["text"],
                 fonts[text_config["weight"]],
                 size,
@@ -1182,9 +1259,9 @@ def _build_overlay(
     )
     toc_pages = _paginate_toc(toc_groups, final_review is not None)
 
-    final_review_pages: list[list[str]] = []
+    final_review_pages: list[list[tuple[str, bool]]] = []
     if final_review is not None:
-        final_lines = wrap_text(
+        final_lines = wrap_justified_lines(
             final_review["text"],
             fonts[text_config["weight"]],
             size,
