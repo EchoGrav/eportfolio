@@ -228,7 +228,7 @@ The `Export` tab edits the cover fields and output settings:
 - file name, default `ePortfolio-{date}.pdf`
 
 Cover fields are optional. Empty fields are omitted from the rendered cover.
-The student name is title-cased and the subject starts at the left edge of the
+The student name is title-cased and the subject is aligned with the
 `ePortfolio` title. Entry and final-review text is justified with equal left and
 right margins. `{date}` is replaced with the export day as `YYYY-MM-DD`; `.pdf`
 is appended if the name has no PDF suffix.
