@@ -146,6 +146,10 @@ PDF_CONFIG: dict[str, Any] = {
             "height": 697,
             "padding": 12,
             "size": 12,
+            "fontSizeScale": {
+                "IBM Plex Mono": 0.74,
+                "Outfit": 1.0,
+            },
             "lineSpacing": 1.4,
             "weight": "entry_regular",
             "justify": True,
@@ -1382,11 +1386,19 @@ def _draw_bullet(
     pdf.drawString(x + offset, baseline, glyph)
 
 
+def _entry_text_size(entry_font: str) -> float:
+    text_config = PDF_CONFIG["entry"]["text"]
+    scales = text_config.get("fontSizeScale", {})
+    scale = float(scales.get(normalize_entry_font(entry_font), 1.0))
+    return float(text_config["size"]) * scale
+
+
 def _draw_entry_page(
     pdf: Any,
     lines: list[MarkdownLine | str | tuple[str, bool]],
     header_text: str,
     fonts: dict[str, str],
+    entry_font: str = DEFAULT_ENTRY_FONT,
 ) -> None:
     config = PDF_CONFIG["entry"]
     text_color = HexColor(PDF_CONFIG["colors"]["text"])
@@ -1395,7 +1407,7 @@ def _draw_entry_page(
 
     text_config = config["text"]
     padding = float(text_config["padding"])
-    size = float(text_config["size"])
+    size = _entry_text_size(entry_font)
     leading = size * float(text_config["lineSpacing"])
     top = float(text_config["y"]) + float(text_config["height"]) - padding
     line_width = float(text_config["width"]) - 2 * padding
@@ -1475,9 +1487,10 @@ def _build_content_plan(
     entries_by_date: dict[str, dict[str, Any]],
     media_by_date: dict[str, list[dict[str, Any]]],
     fonts: dict[str, str],
+    entry_font: str = DEFAULT_ENTRY_FONT,
 ) -> list[dict[str, Any]]:
     text_config = PDF_CONFIG["entry"]["text"]
-    size = float(text_config["size"])
+    size = _entry_text_size(entry_font)
     leading = size * float(text_config["lineSpacing"])
     capacity = max(
         1,
@@ -1727,10 +1740,11 @@ def _build_overlay(
     secondary_tags: list[str],
     fonts: dict[str, str],
     draw_title: bool,
+    entry_font: str = DEFAULT_ENTRY_FONT,
 ) -> tuple[bytes, list[dict[str, Any] | None], list[dict[str, Any]]]:
     page_config = PDF_CONFIG["page"]
     text_config = PDF_CONFIG["entry"]["text"]
-    size = float(text_config["size"])
+    size = _entry_text_size(entry_font)
     leading = size * float(text_config["lineSpacing"])
     capacity = max(
         1,
@@ -1746,6 +1760,7 @@ def _build_overlay(
         entries_by_date,
         media_by_date,
         fonts,
+        entry_font,
     )
     toc_groups = _build_toc_groups(
         dates,
@@ -1818,7 +1833,7 @@ def _build_overlay(
             header = _format_date(date_key)
             if text_total > 1:
                 header += f" ({page_index + 1}/{text_total})"
-            _draw_entry_page(pdf, page_lines, header, fonts)
+            _draw_entry_page(pdf, page_lines, header, fonts, entry_font)
             _finish_page(pdf, page_number, fonts)
             media_pages.append(None)
             page_number += 1
@@ -1853,7 +1868,7 @@ def _build_overlay(
         header = str(PDF_CONFIG["finalReview"]["title"])
         if final_total > 1:
             header += f" ({page_index + 1}/{final_total})"
-        _draw_entry_page(pdf, page_lines, header, fonts)
+        _draw_entry_page(pdf, page_lines, header, fonts, entry_font)
         _finish_page(pdf, page_number, fonts)
         media_pages.append(None)
         page_number += 1
@@ -2059,6 +2074,7 @@ def export_portfolio(
         secondary_tags,
         fonts,
         draw_title=not _template_has_cover_title(reader),
+        entry_font=entry_font,
     )
 
     if output_path is None:

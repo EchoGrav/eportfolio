@@ -260,8 +260,9 @@ The bundled `ePortfolioTemplate.pdf` supplies the cover and the background for
 text and media pages. Fonts are bundled in `fonts/` (Barlow Condensed, IBM Plex
 Mono and Outfit, with OFL licenses), so export works offline. Entry text uses
 IBM Plex Mono by default; select Outfit in the Export tab or with `entryFont` in
-the settings JSON. The exporter still accepts matching fonts from a ZIP or
-system font directories, and falls back to Helvetica. While an export runs, the
+the settings JSON. IBM Plex Mono is rendered at 74% of the base body size so its
+monospaced lines use no more width than Outfit. The exporter still accepts
+matching fonts from a ZIP or system font directories, and falls back to Helvetica. While an export runs, the
 Export button shows an animated progress indicator.
 
 ## Dependencies
