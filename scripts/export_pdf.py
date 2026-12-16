@@ -61,6 +61,8 @@ else:
 
 
 DEFAULT_ENTRY_FONT = "IBM Plex Mono"
+DEFAULT_ENTRY_FONT_SIZE = 100
+ENTRY_FONT_SIZE_OPTIONS = (90, 100, 110)
 ENTRY_FONT_ALIASES = {
     "ibm plex mono": DEFAULT_ENTRY_FONT,
     "ibmplexmono": DEFAULT_ENTRY_FONT,
@@ -74,6 +76,15 @@ def normalize_entry_font(value: Any) -> str:
     token = str(value or "").strip().lower()
     token = re.sub(r"[\s_-]+", " ", token)
     return ENTRY_FONT_ALIASES.get(token, DEFAULT_ENTRY_FONT)
+
+
+def normalize_entry_font_size(value: Any) -> int:
+    token = str(value if value is not None else "").strip().rstrip("%")
+    try:
+        percent = int(round(float(token)))
+    except (TypeError, ValueError):
+        return DEFAULT_ENTRY_FONT_SIZE
+    return percent if percent in ENTRY_FONT_SIZE_OPTIONS else DEFAULT_ENTRY_FONT_SIZE
 
 
 PDF_CONFIG: dict[str, Any] = {
@@ -147,7 +158,7 @@ PDF_CONFIG: dict[str, Any] = {
             "padding": 12,
             "size": 12,
             "fontSizeScale": {
-                "IBM Plex Mono": 0.74,
+                "IBM Plex Mono": 0.85,
                 "Outfit": 1.0,
             },
             "lineSpacing": 1.4,
@@ -979,7 +990,7 @@ def _format_date(key: str) -> str:
     return f"{parsed.day:02d}.{parsed.month:02d}.{parsed.year:04d}"
 
 
-def _load_settings(path: Path) -> tuple[dict[str, str], str, str, str]:
+def _load_settings(path: Path) -> tuple[dict[str, str], str, str, str, int]:
     try:
         raw = path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -1007,7 +1018,8 @@ def _load_settings(path: Path) -> tuple[dict[str, str], str, str, str]:
     entry_font = normalize_entry_font(
         data.get("entryFont", data.get("font", DEFAULT_ENTRY_FONT))
     )
-    return cover, destination, filename, entry_font
+    entry_font_size = normalize_entry_font_size(data.get("entryFontSize"))
+    return cover, destination, filename, entry_font, entry_font_size
 
 
 def _load_tags(path: Path) -> tuple[list[str], list[str]]:
@@ -1386,11 +1398,15 @@ def _draw_bullet(
     pdf.drawString(x + offset, baseline, glyph)
 
 
-def _entry_text_size(entry_font: str) -> float:
+def _entry_text_size(
+    entry_font: str,
+    entry_font_size: int = DEFAULT_ENTRY_FONT_SIZE,
+) -> float:
     text_config = PDF_CONFIG["entry"]["text"]
     scales = text_config.get("fontSizeScale", {})
-    scale = float(scales.get(normalize_entry_font(entry_font), 1.0))
-    return float(text_config["size"]) * scale
+    font_scale = float(scales.get(normalize_entry_font(entry_font), 1.0))
+    selected_scale = normalize_entry_font_size(entry_font_size) / 100.0
+    return float(text_config["size"]) * font_scale * selected_scale
 
 
 def _draw_entry_page(
@@ -1399,6 +1415,7 @@ def _draw_entry_page(
     header_text: str,
     fonts: dict[str, str],
     entry_font: str = DEFAULT_ENTRY_FONT,
+    entry_font_size: int = DEFAULT_ENTRY_FONT_SIZE,
 ) -> None:
     config = PDF_CONFIG["entry"]
     text_color = HexColor(PDF_CONFIG["colors"]["text"])
@@ -1407,7 +1424,7 @@ def _draw_entry_page(
 
     text_config = config["text"]
     padding = float(text_config["padding"])
-    size = _entry_text_size(entry_font)
+    size = _entry_text_size(entry_font, entry_font_size)
     leading = size * float(text_config["lineSpacing"])
     top = float(text_config["y"]) + float(text_config["height"]) - padding
     line_width = float(text_config["width"]) - 2 * padding
@@ -1488,9 +1505,10 @@ def _build_content_plan(
     media_by_date: dict[str, list[dict[str, Any]]],
     fonts: dict[str, str],
     entry_font: str = DEFAULT_ENTRY_FONT,
+    entry_font_size: int = DEFAULT_ENTRY_FONT_SIZE,
 ) -> list[dict[str, Any]]:
     text_config = PDF_CONFIG["entry"]["text"]
-    size = _entry_text_size(entry_font)
+    size = _entry_text_size(entry_font, entry_font_size)
     leading = size * float(text_config["lineSpacing"])
     capacity = max(
         1,
@@ -1741,10 +1759,11 @@ def _build_overlay(
     fonts: dict[str, str],
     draw_title: bool,
     entry_font: str = DEFAULT_ENTRY_FONT,
+    entry_font_size: int = DEFAULT_ENTRY_FONT_SIZE,
 ) -> tuple[bytes, list[dict[str, Any] | None], list[dict[str, Any]]]:
     page_config = PDF_CONFIG["page"]
     text_config = PDF_CONFIG["entry"]["text"]
-    size = _entry_text_size(entry_font)
+    size = _entry_text_size(entry_font, entry_font_size)
     leading = size * float(text_config["lineSpacing"])
     capacity = max(
         1,
@@ -1761,6 +1780,7 @@ def _build_overlay(
         media_by_date,
         fonts,
         entry_font,
+        entry_font_size,
     )
     toc_groups = _build_toc_groups(
         dates,
@@ -1833,7 +1853,14 @@ def _build_overlay(
             header = _format_date(date_key)
             if text_total > 1:
                 header += f" ({page_index + 1}/{text_total})"
-            _draw_entry_page(pdf, page_lines, header, fonts, entry_font)
+            _draw_entry_page(
+                pdf,
+                page_lines,
+                header,
+                fonts,
+                entry_font,
+                entry_font_size,
+            )
             _finish_page(pdf, page_number, fonts)
             media_pages.append(None)
             page_number += 1
@@ -1868,7 +1895,14 @@ def _build_overlay(
         header = str(PDF_CONFIG["finalReview"]["title"])
         if final_total > 1:
             header += f" ({page_index + 1}/{final_total})"
-        _draw_entry_page(pdf, page_lines, header, fonts, entry_font)
+        _draw_entry_page(
+            pdf,
+            page_lines,
+            header,
+            fonts,
+            entry_font,
+            entry_font_size,
+        )
         _finish_page(pdf, page_number, fonts)
         media_pages.append(None)
         page_number += 1
@@ -2049,7 +2083,9 @@ def export_portfolio(
     _ensure_directory(entries_dir, "entries directory")
     _ensure_directory(media_dir, "media directory")
 
-    cover, destination, filename_setting, entry_font = _load_settings(settings_path)
+    cover, destination, filename_setting, entry_font, entry_font_size = _load_settings(
+        settings_path
+    )
     primary_tags, secondary_tags = _load_tags(tags_path)
     entries = _load_entries(entries_dir)
     entries_by_date = {entry["date"]: entry for entry in entries}
@@ -2075,6 +2111,7 @@ def export_portfolio(
         fonts,
         draw_title=not _template_has_cover_title(reader),
         entry_font=entry_font,
+        entry_font_size=entry_font_size,
     )
 
     if output_path is None:

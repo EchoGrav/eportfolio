@@ -44,6 +44,7 @@ Panel {
   property string exportClass: ""
   property string exportSubject: ""
   property string exportFont: "IBM Plex Mono"
+  property int exportFontSize: 100
   property string exportDestination: "~/Documents/"
   property string exportFilename: "ePortfolio-{date}.pdf"
   property bool settingsFieldsLoaded: false
@@ -112,6 +113,8 @@ Panel {
     root.exportClass = String(cover.class || "")
     root.exportSubject = String(cover.subject || "")
     root.exportFont = String(settings.entryFont || "IBM Plex Mono")
+    var fontSize = Number(settings.entryFontSize)
+    root.exportFontSize = fontSize === 90 || fontSize === 100 || fontSize === 110 ? fontSize : 100
     root.exportDestination = String(settings.destination || "~/Documents/")
     root.exportFilename = String(settings.filename || "ePortfolio-{date}.pdf")
     root.settingsFieldsLoaded = true
@@ -138,6 +141,7 @@ Panel {
         subject: root.exportSubject
       },
       entryFont: root.exportFont,
+      entryFontSize: root.exportFontSize,
       destination: root.exportDestination,
       filename: root.exportFilename
     })
@@ -148,6 +152,14 @@ Panel {
     if (value !== "Outfit" && value !== "IBM Plex Mono") value = "IBM Plex Mono"
     if (root.exportFont === value) return
     root.exportFont = value
+    root.saveExportFields()
+  }
+
+  function setExportFontSize(size) {
+    var value = Number(size)
+    if (value !== 90 && value !== 100 && value !== 110) value = 100
+    if (root.exportFontSize === value) return
+    root.exportFontSize = value
     root.saveExportFields()
   }
 
@@ -1191,6 +1203,54 @@ Panel {
                 active: root.exportFont === "Outfit"
                 onClicked: root.setExportFont("Outfit")
               }
+            }
+          }
+
+          ColumnLayout {
+            width: parent.width
+            spacing: Style.space(4)
+
+            Text {
+              text: "Font size"
+              color: root.secondaryForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(8)
+
+              TabButton {
+                Layout.fillWidth: true
+                label: "90%"
+                active: root.exportFontSize === 90
+                onClicked: root.setExportFontSize(90)
+              }
+
+              TabButton {
+                Layout.fillWidth: true
+                label: "100%"
+                active: root.exportFontSize === 100
+                onClicked: root.setExportFontSize(100)
+              }
+
+              TabButton {
+                Layout.fillWidth: true
+                label: "110%"
+                active: root.exportFontSize === 110
+                onClicked: root.setExportFontSize(110)
+              }
+            }
+
+            Text {
+              Layout.fillWidth: true
+              text: "IBM Plex Mono is rendered at 85% of the selected size to stay narrower than Outfit."
+              color: root.tertiaryForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.Wrap
             }
           }
 

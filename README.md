@@ -225,6 +225,7 @@ The `Export` tab edits the cover fields and output settings:
 
 - name, school, year, class, subject
 - entry font, either `IBM Plex Mono` (default) or `Outfit`
+- font size, `90%`, `100%` (default) or `110%`
 - export folder, default `~/Documents/`
 - file name, default `ePortfolio-{date}.pdf`
 
@@ -260,10 +261,11 @@ The bundled `ePortfolioTemplate.pdf` supplies the cover and the background for
 text and media pages. Fonts are bundled in `fonts/` (Barlow Condensed, IBM Plex
 Mono and Outfit, with OFL licenses), so export works offline. Entry text uses
 IBM Plex Mono by default; select Outfit in the Export tab or with `entryFont` in
-the settings JSON. IBM Plex Mono is rendered at 74% of the base body size so its
-monospaced lines use no more width than Outfit. The exporter still accepts
-matching fonts from a ZIP or system font directories, and falls back to Helvetica. While an export runs, the
-Export button shows an animated progress indicator.
+the settings JSON. IBM Plex Mono is rendered at 85% of the selected font size
+so its monospaced lines stay narrower than Outfit. The exporter still accepts
+matching fonts from a ZIP or system font directories, and falls back to
+Helvetica. While an export runs, the Export button shows an animated progress
+indicator.
 
 ## Dependencies
 
@@ -293,16 +295,18 @@ The settings format is:
     "subject": ""
   },
   "entryFont": "IBM Plex Mono",
+  "entryFontSize": 100,
   "destination": "~/Documents/",
   "filename": "ePortfolio-{date}.pdf"
 }
 ```
 
 `entryFont` accepts `IBM Plex Mono` or `Outfit`; any other value falls back to
-`IBM Plex Mono`. `conf/settings.json` in the plugin directory is only the
-initial default copied to the state directory on first use. `destination` is
-expanded with `~`; if it is missing or not writable, export falls back to
-`~/Documents/`.
+`IBM Plex Mono`. `entryFontSize` accepts `90`, `100` or `110` (percent); any
+other value falls back to `100`. `conf/settings.json` in the plugin directory is
+only the initial default copied to the state directory on first use.
+`destination` is expanded with `~`; if it is missing or not writable, export
+falls back to `~/Documents/`.
 
 Tags are stored in:
 

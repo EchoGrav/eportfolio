@@ -132,6 +132,14 @@ Item {
     return token === "outfit" ? "Outfit" : "IBM Plex Mono"
   }
 
+  function _normalizeEntryFontSize(value) {
+    var token = String(value === undefined || value === null ? "" : value).trim().replace(/%$/, "")
+    var percent = Number(token)
+    if (token === "" || isNaN(percent)) return 100
+    percent = Math.round(percent)
+    return percent === 90 || percent === 100 || percent === 110 ? percent : 100
+  }
+
   function _normalizeSettings(raw) {
     var source = raw && typeof raw === "object" ? raw : {}
     var cover = source.cover && typeof source.cover === "object" ? source.cover : {}
@@ -146,6 +154,7 @@ Item {
         subject: root._stringValue(cover.subject, "")
       },
       entryFont: root._normalizeEntryFont(fontValue),
+      entryFontSize: root._normalizeEntryFontSize(source.entryFontSize),
       destination: root._stringValue(source.destination, "~/Documents/"),
       filename: root._stringValue(source.filename, "ePortfolio-{date}.pdf")
     }

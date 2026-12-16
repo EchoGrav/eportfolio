@@ -32,6 +32,7 @@ DEFAULT_SETTINGS = {
         "subject": "",
     },
     "entryFont": "IBM Plex Mono",
+    "entryFontSize": 100,
     "destination": "~/Documents/",
     "filename": "ePortfolio-{date}.pdf",
 }
