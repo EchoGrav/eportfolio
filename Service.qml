@@ -127,9 +127,15 @@ Item {
     return root.mediaSuffixes.indexOf(value.substring(dot)) !== -1
   }
 
+  function _normalizeEntryFont(value) {
+    var token = String(value || "").trim().toLowerCase()
+    return token === "outfit" ? "Outfit" : "IBM Plex Mono"
+  }
+
   function _normalizeSettings(raw) {
     var source = raw && typeof raw === "object" ? raw : {}
     var cover = source.cover && typeof source.cover === "object" ? source.cover : {}
+    var fontValue = source.entryFont !== undefined ? source.entryFont : source.font
     return {
       schemaVersion: 1,
       cover: {
@@ -139,6 +145,7 @@ Item {
         class: root._stringValue(cover.class, ""),
         subject: root._stringValue(cover.subject, "")
       },
+      entryFont: root._normalizeEntryFont(fontValue),
       destination: root._stringValue(source.destination, "~/Documents/"),
       filename: root._stringValue(source.filename, "ePortfolio-{date}.pdf")
     }

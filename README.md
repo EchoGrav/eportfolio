@@ -224,6 +224,7 @@ as a file header and preserved. The sync state is stored in
 The `Export` tab edits the cover fields and output settings:
 
 - name, school, year, class, subject
+- entry font, either `IBM Plex Mono` (default) or `Outfit`
 - export folder, default `~/Documents/`
 - file name, default `ePortfolio-{date}.pdf`
 
@@ -253,10 +254,11 @@ pages show `Media DD.MM.YYYY (current/total)` with the counter omitted for a
 single page. A selected PDF contributes one output page per source page.
 
 The bundled `ePortfolioTemplate.pdf` supplies the cover and the background for
-text and media pages. Fonts are bundled in `fonts/` (Barlow Condensed and
-Outfit, with OFL licenses), so export works offline. The exporter still accepts
-matching fonts from a ZIP or system font directories, and falls back to
-Helvetica.
+text and media pages. Fonts are bundled in `fonts/` (Barlow Condensed, IBM Plex
+Mono and Outfit, with OFL licenses), so export works offline. Entry text uses
+IBM Plex Mono by default; select Outfit in the Export tab or with `entryFont` in
+the settings JSON. The exporter still accepts matching fonts from a ZIP or
+system font directories, and falls back to Helvetica.
 
 ## Dependencies
 
@@ -285,14 +287,17 @@ The settings format is:
     "class": "",
     "subject": ""
   },
+  "entryFont": "IBM Plex Mono",
   "destination": "~/Documents/",
   "filename": "ePortfolio-{date}.pdf"
 }
 ```
 
-`conf/settings.json` in the plugin directory is only the initial default copied
-to the state directory on first use. `destination` is expanded with `~`; if it
-is missing or not writable, export falls back to `~/Documents/`.
+`entryFont` accepts `IBM Plex Mono` or `Outfit`; any other value falls back to
+`IBM Plex Mono`. `conf/settings.json` in the plugin directory is only the
+initial default copied to the state directory on first use. `destination` is
+expanded with `~`; if it is missing or not writable, export falls back to
+`~/Documents/`.
 
 Tags are stored in:
 
@@ -415,8 +420,9 @@ This release targets Omarchy 4.5 / 4.6+ and Qt 6.12:
 
 - PDF export requires the Python packages listed in
   `scripts/requirements.txt`.
-- Bundled Outfit has no italic file; date headers use Outfit Bold with a
-  synthetic skew.
+- Bundled Outfit has no italic file; when Outfit is selected, date headers use
+  Outfit Bold with a synthetic skew. IBM Plex Mono uses its bundled Bold Italic
+  font.
 - The final review file name is fixed as `entries/final-review.md`.
 - PDF media pages are merged as vector pages. Images are embedded through
   ReportLab/Pillow. Unsupported media formats are rejected before copying.

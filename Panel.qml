@@ -43,6 +43,7 @@ Panel {
   property string exportYear: ""
   property string exportClass: ""
   property string exportSubject: ""
+  property string exportFont: "IBM Plex Mono"
   property string exportDestination: "~/Documents/"
   property string exportFilename: "ePortfolio-{date}.pdf"
   property bool settingsFieldsLoaded: false
@@ -110,6 +111,7 @@ Panel {
     root.exportYear = String(cover.year || "")
     root.exportClass = String(cover.class || "")
     root.exportSubject = String(cover.subject || "")
+    root.exportFont = String(settings.entryFont || "IBM Plex Mono")
     root.exportDestination = String(settings.destination || "~/Documents/")
     root.exportFilename = String(settings.filename || "ePortfolio-{date}.pdf")
     root.settingsFieldsLoaded = true
@@ -135,9 +137,18 @@ Panel {
         class: root.exportClass,
         subject: root.exportSubject
       },
+      entryFont: root.exportFont,
       destination: root.exportDestination,
       filename: root.exportFilename
     })
+  }
+
+  function setExportFont(font) {
+    var value = String(font || "")
+    if (value !== "Outfit" && value !== "IBM Plex Mono") value = "IBM Plex Mono"
+    if (root.exportFont === value) return
+    root.exportFont = value
+    root.saveExportFields()
   }
 
   function _commitExportField(field, text) {
@@ -1115,6 +1126,38 @@ Panel {
             fieldName: "subject"
             value: root.exportSubject
             placeholder: "Biology"
+          }
+
+          ColumnLayout {
+            width: parent.width
+            spacing: Style.space(4)
+
+            Text {
+              text: "Entry font"
+              color: root.secondaryForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(8)
+
+              TabButton {
+                Layout.fillWidth: true
+                label: "IBM Plex Mono"
+                active: root.exportFont === "IBM Plex Mono"
+                onClicked: root.setExportFont("IBM Plex Mono")
+              }
+
+              TabButton {
+                Layout.fillWidth: true
+                label: "Outfit"
+                active: root.exportFont === "Outfit"
+                onClicked: root.setExportFont("Outfit")
+              }
+            }
           }
 
           LabeledField {

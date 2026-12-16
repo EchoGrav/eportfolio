@@ -59,6 +59,22 @@ else:
     _PDF_ERROR = None
 
 
+DEFAULT_ENTRY_FONT = "IBM Plex Mono"
+ENTRY_FONT_ALIASES = {
+    "ibm plex mono": DEFAULT_ENTRY_FONT,
+    "ibmplexmono": DEFAULT_ENTRY_FONT,
+    "ibm plex": DEFAULT_ENTRY_FONT,
+    "plex mono": DEFAULT_ENTRY_FONT,
+    "outfit": "Outfit",
+}
+
+
+def normalize_entry_font(value: Any) -> str:
+    token = str(value or "").strip().lower()
+    token = re.sub(r"[\s_-]+", " ", token)
+    return ENTRY_FONT_ALIASES.get(token, DEFAULT_ENTRY_FONT)
+
+
 PDF_CONFIG: dict[str, Any] = {
     "page": {
         "width": 595.5,
@@ -76,7 +92,7 @@ PDF_CONFIG: dict[str, Any] = {
             "bold": "cover_bold",
         },
         "entry": {
-            "family": "Outfit",
+            "family": DEFAULT_ENTRY_FONT,
             "regular": "entry_regular",
             "bold": "entry_bold",
             "boldItalic": "entry_bold_italic",
@@ -202,24 +218,43 @@ FONT_FILE_CANDIDATES = {
         "BarlowCondensed-VariableFont_wght.ttf",
         "BarlowCondensed[wght].ttf",
     ),
-    "entry_regular": (
-        "Outfit-Regular.ttf",
-        "Outfit-VariableFont_wght.ttf",
-        "Outfit[wght].ttf",
-    ),
-    "entry_bold": (
-        "Outfit-Bold.ttf",
-        "Outfit-SemiBold.ttf",
-        "Outfit-Black.ttf",
-        "Outfit-VariableFont_wght.ttf",
-        "Outfit[wght].ttf",
-    ),
-    "entry_bold_italic": (
-        "Outfit-BoldItalic.ttf",
-        "Outfit-BoldOblique.ttf",
-        "Outfit-SemiBoldItalic.ttf",
-        "Outfit-Italic.ttf",
-    ),
+}
+
+ENTRY_FONT_FILE_CANDIDATES = {
+    "IBM Plex Mono": {
+        "entry_regular": (
+            "IBMPlexMono-Regular.ttf",
+            "IBMPlexMono-Light.ttf",
+        ),
+        "entry_bold": (
+            "IBMPlexMono-Bold.ttf",
+            "IBMPlexMono-SemiBold.ttf",
+        ),
+        "entry_bold_italic": (
+            "IBMPlexMono-BoldItalic.ttf",
+            "IBMPlexMono-SemiBoldItalic.ttf",
+        ),
+    },
+    "Outfit": {
+        "entry_regular": (
+            "Outfit-Regular.ttf",
+            "Outfit-VariableFont_wght.ttf",
+            "Outfit[wght].ttf",
+        ),
+        "entry_bold": (
+            "Outfit-Bold.ttf",
+            "Outfit-SemiBold.ttf",
+            "Outfit-Black.ttf",
+            "Outfit-VariableFont_wght.ttf",
+            "Outfit[wght].ttf",
+        ),
+        "entry_bold_italic": (
+            "Outfit-BoldItalic.ttf",
+            "Outfit-BoldOblique.ttf",
+            "Outfit-SemiBoldItalic.ttf",
+            "Outfit-Italic.ttf",
+        ),
+    },
 }
 
 FONT_FALLBACKS = {
@@ -322,7 +357,11 @@ def _collect_zip_fonts() -> dict[str, Path]:
                         lower = name.lower()
                         if not lower.endswith((".ttf", ".otf")):
                             continue
-                        if "barlow" not in lower and "outfit" not in lower:
+                        if (
+                            "barlow" not in lower
+                            and "outfit" not in lower
+                            and "plex" not in lower
+                        ):
                             continue
                         if lower in cache:
                             continue
@@ -340,11 +379,11 @@ def _collect_zip_fonts() -> dict[str, Path]:
     return cache
 
 
-def _font_family_and_style(weight: str) -> tuple[str, str]:
+def _font_family_and_style(weight: str, entry_font: str) -> tuple[str, str]:
     if weight.startswith("cover_"):
         family = str(PDF_CONFIG["fonts"]["cover"]["family"])
     else:
-        family = str(PDF_CONFIG["fonts"]["entry"]["family"])
+        family = entry_font
 
     styles = {
         "cover_regular": "Regular",
@@ -382,8 +421,14 @@ def _system_font(family: str, style: str) -> Path | None:
     return candidate
 
 
-def _find_font(weight: str) -> Path | None:
-    candidates = FONT_FILE_CANDIDATES[weight]
+def _find_font(weight: str, entry_font: str) -> Path | None:
+    if weight.startswith("entry_"):
+        family_candidates = ENTRY_FONT_FILE_CANDIDATES.get(
+            entry_font, ENTRY_FONT_FILE_CANDIDATES[DEFAULT_ENTRY_FONT]
+        )
+        candidates = family_candidates[weight]
+    else:
+        candidates = FONT_FILE_CANDIDATES[weight]
 
     bundled = _find_font_in_directory(_bundled_font_dir(), candidates)
     if bundled is not None:
@@ -400,17 +445,18 @@ def _find_font(weight: str) -> Path | None:
         if match is not None:
             return match
 
-    family, style = _font_family_and_style(weight)
+    family, style = _font_family_and_style(weight, entry_font)
     return _system_font(family, style)
 
 
-def load_fonts() -> dict[str, str]:
+def load_fonts(entry_font: str = DEFAULT_ENTRY_FONT) -> dict[str, str]:
     global _SYNTHETIC_DATE_ITALIC
     _require_dependencies()
     _SYNTHETIC_DATE_ITALIC = False
+    entry_font = normalize_entry_font(entry_font)
     fonts: dict[str, str] = {}
     for weight in FONT_ALIASES:
-        path = _find_font(weight)
+        path = _find_font(weight, entry_font)
         if path is not None:
             alias = FONT_ALIASES[weight]
             try:
@@ -421,7 +467,7 @@ def load_fonts() -> dict[str, str]:
                 pass
 
         if weight == "entry_bold_italic":
-            bold_path = _find_font("entry_bold")
+            bold_path = _find_font("entry_bold", entry_font)
             if bold_path is not None:
                 alias = FONT_ALIASES[weight]
                 try:
@@ -576,7 +622,7 @@ def _format_date(key: str) -> str:
     return f"{parsed.day:02d}.{parsed.month:02d}.{parsed.year:04d}"
 
 
-def _load_settings(path: Path) -> tuple[dict[str, str], str, str]:
+def _load_settings(path: Path) -> tuple[dict[str, str], str, str, str]:
     try:
         raw = path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -601,7 +647,10 @@ def _load_settings(path: Path) -> tuple[dict[str, str], str, str]:
 
     destination = str(data.get("destination", "") or "").strip()
     filename = str(data.get("filename", PDF_CONFIG["output"]["filename"]) or "").strip()
-    return cover, destination, filename
+    entry_font = normalize_entry_font(
+        data.get("entryFont", data.get("font", DEFAULT_ENTRY_FONT))
+    )
+    return cover, destination, filename, entry_font
 
 
 def _load_tags(path: Path) -> tuple[list[str], list[str]]:
@@ -1536,13 +1585,13 @@ def export_portfolio(
     _ensure_directory(entries_dir, "entries directory")
     _ensure_directory(media_dir, "media directory")
 
-    cover, destination, filename_setting = _load_settings(settings_path)
+    cover, destination, filename_setting, entry_font = _load_settings(settings_path)
     primary_tags, secondary_tags = _load_tags(tags_path)
     entries = _load_entries(entries_dir)
     entries_by_date = {entry["date"]: entry for entry in entries}
     media_by_date = _load_media(media_dir)
     final_review = _load_final_review(entries_dir)
-    fonts = load_fonts()
+    fonts = load_fonts(entry_font)
 
     try:
         reader = PdfReader(str(template_path))
