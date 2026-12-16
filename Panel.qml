@@ -54,7 +54,7 @@ Panel {
   readonly property color tertiaryForeground: Qt.darker(contentForeground, 1.45)
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property int panelWidth: Style.space(430)
-  readonly property int maxPanelHeight: Style.space(root.activeTab === "export" ? 760 : 560)
+  readonly property int maxPanelHeight: Style.space(root.activeTab === "export" ? 1100 : 560)
   readonly property bool serviceReady: root.service && root.service.ready === true
   readonly property bool settingsReady: root.service && root.service.settingsReady === true
   readonly property bool exporting: root.service && root.service.exporting === true
