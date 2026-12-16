@@ -638,12 +638,13 @@ Panel {
     border.width: button.primary ? 0 : 1
     border.color: Qt.alpha(root.contentForeground, 0.16)
 
-    Row {
+    RowLayout {
       anchors.centerIn: parent
       spacing: Style.space(6)
 
       Text {
         visible: button.iconText !== "" && !button.busy
+        Layout.alignment: Qt.AlignVCenter
         text: button.iconText
         color: !button.enabled
           ? root.tertiaryForeground
@@ -653,6 +654,7 @@ Panel {
       }
 
       Text {
+        Layout.alignment: Qt.AlignVCenter
         text: button.label
         color: !button.enabled
           ? root.tertiaryForeground
@@ -664,6 +666,7 @@ Panel {
 
       Row {
         visible: button.busy
+        Layout.alignment: Qt.AlignVCenter
         spacing: Style.space(2)
 
         Repeater {
