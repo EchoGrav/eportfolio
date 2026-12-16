@@ -128,8 +128,12 @@ Item {
   }
 
   function _normalizeEntryFont(value) {
-    var token = String(value || "").trim().toLowerCase()
-    return token === "outfit" ? "Outfit" : "IBM Plex Mono"
+    var token = String(value || "").trim().toLowerCase().replace(/[\s_-]+/g, " ")
+    if (token === "outfit") return "Outfit"
+    if (token === "barlow condensed" || token === "barlowcondensed" || token === "barlow") {
+      return "Barlow Condensed"
+    }
+    return "IBM Plex Mono"
   }
 
   function _normalizeEntryFontSize(value) {

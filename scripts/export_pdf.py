@@ -69,6 +69,9 @@ ENTRY_FONT_ALIASES = {
     "ibm plex": DEFAULT_ENTRY_FONT,
     "plex mono": DEFAULT_ENTRY_FONT,
     "outfit": "Outfit",
+    "barlow condensed": "Barlow Condensed",
+    "barlowcondensed": "Barlow Condensed",
+    "barlow": "Barlow Condensed",
 }
 
 
@@ -160,6 +163,7 @@ PDF_CONFIG: dict[str, Any] = {
             "fontSizeScale": {
                 "IBM Plex Mono": 0.85,
                 "Outfit": 1.0,
+                "Barlow Condensed": 1.0,
             },
             "lineSpacing": 1.4,
             "weight": "entry_regular",
@@ -275,6 +279,32 @@ ENTRY_FONT_FILE_CANDIDATES = {
             "Outfit-BoldOblique.ttf",
             "Outfit-SemiBoldItalic.ttf",
             "Outfit-Italic.ttf",
+        ),
+    },
+    "Barlow Condensed": {
+        "entry_regular": (
+            "BarlowCondensed-Regular.ttf",
+            "BarlowCondensed-Medium.ttf",
+            "BarlowCondensed.ttf",
+            "BarlowCondensed-VariableFont_wght.ttf",
+            "BarlowCondensed[wght].ttf",
+        ),
+        "entry_italic": (
+            "BarlowCondensed-Italic.ttf",
+            "BarlowCondensed-MediumItalic.ttf",
+            "BarlowCondensed-LightItalic.ttf",
+        ),
+        "entry_bold": (
+            "BarlowCondensed-Bold.ttf",
+            "BarlowCondensed-SemiBold.ttf",
+            "BarlowCondensed-ExtraBold.ttf",
+            "BarlowCondensed-VariableFont_wght.ttf",
+            "BarlowCondensed[wght].ttf",
+        ),
+        "entry_bold_italic": (
+            "BarlowCondensed-BoldItalic.ttf",
+            "BarlowCondensed-SemiBoldItalic.ttf",
+            "BarlowCondensed-ExtraBoldItalic.ttf",
         ),
     },
 }
@@ -413,6 +443,7 @@ def _font_family_and_style(weight: str, entry_font: str) -> tuple[str, str]:
         "cover_regular": "Regular",
         "cover_bold": "Bold",
         "entry_regular": "Regular",
+        "entry_italic": "Italic",
         "entry_bold": "Bold",
         "entry_bold_italic": "Bold Italic",
     }

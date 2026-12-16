@@ -149,7 +149,9 @@ Panel {
 
   function setExportFont(font) {
     var value = String(font || "")
-    if (value !== "Outfit" && value !== "IBM Plex Mono") value = "IBM Plex Mono"
+    if (value !== "Outfit" && value !== "Barlow Condensed" && value !== "IBM Plex Mono") {
+      value = "IBM Plex Mono"
+    }
     if (root.exportFont === value) return
     root.exportFont = value
     root.saveExportFields()
@@ -1202,6 +1204,13 @@ Panel {
                 label: "Outfit"
                 active: root.exportFont === "Outfit"
                 onClicked: root.setExportFont("Outfit")
+              }
+
+              TabButton {
+                Layout.fillWidth: true
+                label: "Barlow Condensed"
+                active: root.exportFont === "Barlow Condensed"
+                onClicked: root.setExportFont("Barlow Condensed")
               }
             }
           }

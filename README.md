@@ -224,7 +224,7 @@ as a file header and preserved. The sync state is stored in
 The `Export` tab edits the cover fields and output settings:
 
 - name, school, year, class, subject
-- entry font, either `IBM Plex Mono` (default) or `Outfit`
+- entry font: `IBM Plex Mono` (default), `Outfit` or `Barlow Condensed`
 - font size, `90%`, `100%` (default) or `110%`
 - export folder, default `~/Documents/`
 - file name, default `ePortfolio-{date}.pdf`
@@ -260,12 +260,12 @@ single page. A selected PDF contributes one output page per source page.
 The bundled `ePortfolioTemplate.pdf` supplies the cover and the background for
 text and media pages. Fonts are bundled in `fonts/` (Barlow Condensed, IBM Plex
 Mono and Outfit, with OFL licenses), so export works offline. Entry text uses
-IBM Plex Mono by default; select Outfit in the Export tab or with `entryFont` in
-the settings JSON. IBM Plex Mono is rendered at 85% of the selected font size
-so its monospaced lines stay narrower than Outfit. The exporter still accepts
-matching fonts from a ZIP or system font directories, and falls back to
-Helvetica. While an export runs, the Export button shows an animated progress
-indicator.
+IBM Plex Mono by default; select Outfit or Barlow Condensed in the Export tab
+or with `entryFont` in the settings JSON. IBM Plex Mono is rendered at 85% of
+the selected font size so its monospaced lines stay narrower than Outfit. The
+exporter still accepts matching fonts from a ZIP or system font directories,
+and falls back to Helvetica. While an export runs, the Export button shows an
+animated progress indicator.
 
 ## Dependencies
 
@@ -301,12 +301,12 @@ The settings format is:
 }
 ```
 
-`entryFont` accepts `IBM Plex Mono` or `Outfit`; any other value falls back to
-`IBM Plex Mono`. `entryFontSize` accepts `90`, `100` or `110` (percent); any
-other value falls back to `100`. `conf/settings.json` in the plugin directory is
-only the initial default copied to the state directory on first use.
-`destination` is expanded with `~`; if it is missing or not writable, export
-falls back to `~/Documents/`.
+`entryFont` accepts `IBM Plex Mono`, `Outfit` or `Barlow Condensed`; any other
+value falls back to `IBM Plex Mono`. `entryFontSize` accepts `90`, `100` or
+`110` (percent); any other value falls back to `100`. `conf/settings.json` in
+the plugin directory is only the initial default copied to the state directory
+on first use. `destination` is expanded with `~`; if it is missing or not
+writable, export falls back to `~/Documents/`.
 
 Tags are stored in:
 
@@ -429,9 +429,9 @@ This release targets Omarchy 4.5 / 4.6+ and Qt 6.12:
 
 - PDF export requires the Python packages listed in
   `scripts/requirements.txt`.
-- Bundled Outfit has no italic file; when Outfit is selected, italic text and
-  date headers use synthetic oblique skew. IBM Plex Mono uses its bundled Italic
-  and Bold Italic fonts.
+- Bundled Outfit and Barlow Condensed have no italic files; when either is
+  selected, italic text and date headers use synthetic oblique skew. IBM Plex
+  Mono uses its bundled Italic and Bold Italic fonts.
 - The final review file name is fixed as `entries/final-review.md`.
 - PDF media pages are merged as vector pages. Images are embedded through
   ReportLab/Pillow. Unsupported media formats are rejected before copying.
