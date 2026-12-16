@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -148,6 +149,7 @@ PDF_CONFIG: dict[str, Any] = {
             "lineSpacing": 1.4,
             "weight": "entry_regular",
             "justify": True,
+            "bulletIndent": 14,
         },
         "media": {
             "x": 57.25,
@@ -226,6 +228,7 @@ ENTRY_FONT_FILE_CANDIDATES = {
             "IBMPlexMono-Regular.ttf",
             "IBMPlexMono-Light.ttf",
         ),
+        "entry_italic": ("IBMPlexMono-Italic.ttf",),
         "entry_bold": (
             "IBMPlexMono-Bold.ttf",
             "IBMPlexMono-SemiBold.ttf",
@@ -240,6 +243,10 @@ ENTRY_FONT_FILE_CANDIDATES = {
             "Outfit-Regular.ttf",
             "Outfit-VariableFont_wght.ttf",
             "Outfit[wght].ttf",
+        ),
+        "entry_italic": (
+            "Outfit-Italic.ttf",
+            "Outfit-Italic[wght].ttf",
         ),
         "entry_bold": (
             "Outfit-Bold.ttf",
@@ -261,6 +268,7 @@ FONT_FALLBACKS = {
     "cover_regular": "Helvetica",
     "cover_bold": "Helvetica-Bold",
     "entry_regular": "Helvetica",
+    "entry_italic": "Helvetica-Oblique",
     "entry_bold": "Helvetica-Bold",
     "entry_bold_italic": "Helvetica-BoldOblique",
 }
@@ -269,12 +277,13 @@ FONT_ALIASES = {
     "cover_regular": "EportfolioCoverRegular",
     "cover_bold": "EportfolioCoverBold",
     "entry_regular": "EportfolioEntryRegular",
+    "entry_italic": "EportfolioEntryItalic",
     "entry_bold": "EportfolioEntryBold",
     "entry_bold_italic": "EportfolioEntryBoldItalic",
 }
 
 _ZIP_FONT_CACHE: dict[str, Path] | None = None
-_SYNTHETIC_DATE_ITALIC = False
+_SYNTHETIC_ITALIC_FONTS: set[str] = set()
 
 
 class ExportError(RuntimeError):
@@ -450,9 +459,8 @@ def _find_font(weight: str, entry_font: str) -> Path | None:
 
 
 def load_fonts(entry_font: str = DEFAULT_ENTRY_FONT) -> dict[str, str]:
-    global _SYNTHETIC_DATE_ITALIC
     _require_dependencies()
-    _SYNTHETIC_DATE_ITALIC = False
+    _SYNTHETIC_ITALIC_FONTS.clear()
     entry_font = normalize_entry_font(entry_font)
     fonts: dict[str, str] = {}
     for weight in FONT_ALIASES:
@@ -466,14 +474,18 @@ def load_fonts(entry_font: str = DEFAULT_ENTRY_FONT) -> dict[str, str]:
             except Exception:
                 pass
 
-        if weight == "entry_bold_italic":
-            bold_path = _find_font("entry_bold", entry_font)
-            if bold_path is not None:
+        synthetic_fallback = {
+            "entry_italic": "entry_regular",
+            "entry_bold_italic": "entry_bold",
+        }.get(weight)
+        if synthetic_fallback is not None:
+            fallback_path = _find_font(synthetic_fallback, entry_font)
+            if fallback_path is not None:
                 alias = FONT_ALIASES[weight]
                 try:
-                    pdfmetrics.registerFont(TTFont(alias, str(bold_path)))
+                    pdfmetrics.registerFont(TTFont(alias, str(fallback_path)))
                     fonts[weight] = alias
-                    _SYNTHETIC_DATE_ITALIC = True
+                    _SYNTHETIC_ITALIC_FONTS.add(alias)
                     continue
                 except Exception:
                     pass
@@ -615,6 +627,347 @@ def wrap_text(text: str, font_name: str, size: float, max_width: float) -> list[
         line
         for line, _justify in wrap_justified_lines(text, font_name, size, max_width)
     ]
+
+
+@dataclass(frozen=True)
+class RichRun:
+    text: str
+    bold: bool = False
+    italic: bool = False
+
+
+@dataclass(frozen=True)
+class RichWord:
+    runs: tuple[RichRun, ...]
+    space: RichRun | None = None
+
+
+@dataclass(frozen=True)
+class MarkdownLine:
+    words: tuple[RichWord, ...] = ()
+    justify: bool = False
+    bullet: bool = False
+    indent: float = 0.0
+
+
+@dataclass
+class _InlineToken:
+    kind: str
+    text: str
+    start: int
+    end: int
+    char: str = ""
+    length: int = 0
+    remaining: int = 0
+    can_open: bool = False
+    can_close: bool = False
+
+
+_INLINE_WHITESPACE_PATTERN = re.compile(r"\s+|\S+")
+_BULLET_LINE_PATTERN = re.compile(r"^([ \t]*)[-*+][ \t]+(.*)$")
+
+
+def _inline_tokens(text: str) -> list[_InlineToken]:
+    tokens: list[_InlineToken] = []
+    index = 0
+    length = len(text)
+    while index < length:
+        char = text[index]
+        if char == "\\" and index + 1 < length and text[index + 1] in "*_\\":
+            tokens.append(_InlineToken("text", text[index + 1], index, index + 2))
+            index += 2
+            continue
+        if char in "*_":
+            end = index
+            while end < length and text[end] == char:
+                end += 1
+            run_length = end - index
+            prev_char = text[index - 1] if index > 0 else ""
+            next_char = text[end] if end < length else ""
+            prev_is_space = prev_char == "" or prev_char.isspace()
+            next_is_space = next_char == "" or next_char.isspace()
+            if char == "_":
+                can_open = not next_is_space and not prev_char.isalnum()
+                can_close = not prev_is_space and not next_char.isalnum()
+            else:
+                can_open = not next_is_space
+                can_close = not prev_is_space
+            tokens.append(
+                _InlineToken(
+                    "delim",
+                    text[index:end],
+                    index,
+                    end,
+                    char=char,
+                    length=run_length,
+                    remaining=run_length,
+                    can_open=can_open,
+                    can_close=can_close,
+                )
+            )
+            index = end
+            continue
+        tokens.append(_InlineToken("text", char, index, index + 1))
+        index += 1
+    return tokens
+
+
+def _match_inline_tokens(tokens: list[_InlineToken]) -> list[tuple[int, int, bool, bool]]:
+    stack: list[_InlineToken] = []
+    intervals: list[tuple[int, int, bool, bool]] = []
+    for token in tokens:
+        if token.kind != "delim":
+            continue
+        if token.can_close:
+            while token.remaining > 0:
+                opener_index = None
+                for stack_index in range(len(stack) - 1, -1, -1):
+                    opener = stack[stack_index]
+                    if opener.char == token.char and opener.remaining > 0:
+                        opener_index = stack_index
+                        break
+                if opener_index is None:
+                    break
+                opener = stack[opener_index]
+                used = min(opener.remaining, token.remaining)
+                bold = used >= 2
+                italic = used % 2 == 1
+                if opener.end < token.start and (bold or italic):
+                    intervals.append((opener.end, token.start, bold, italic))
+                opener.remaining -= used
+                token.remaining -= used
+                if opener.remaining <= 0:
+                    del stack[opener_index]
+        if token.remaining > 0 and token.can_open:
+            stack.append(token)
+    return intervals
+
+
+def _parse_inline_markdown(text: str) -> tuple[RichRun, ...]:
+    tokens = _inline_tokens(text)
+    intervals = _match_inline_tokens(tokens)
+    text_length = len(text)
+    bold_delta = [0] * (text_length + 1)
+    italic_delta = [0] * (text_length + 1)
+    for start, end, bold, italic in intervals:
+        if bold:
+            bold_delta[start] += 1
+            bold_delta[end] -= 1
+        if italic:
+            italic_delta[start] += 1
+            italic_delta[end] -= 1
+
+    bold_active = [False] * text_length
+    italic_active = [False] * text_length
+    bold_count = 0
+    italic_count = 0
+    for index in range(text_length):
+        bold_count += bold_delta[index]
+        italic_count += italic_delta[index]
+        bold_active[index] = bold_count > 0
+        italic_active[index] = italic_count > 0
+
+    runs: list[RichRun] = []
+
+    def append_run(piece: str, bold: bool, italic: bool) -> None:
+        if piece == "":
+            return
+        if runs and runs[-1].bold == bold and runs[-1].italic == italic:
+            previous = runs[-1]
+            runs[-1] = RichRun(previous.text + piece, bold, italic)
+        else:
+            runs.append(RichRun(piece, bold, italic))
+
+    for token in tokens:
+        if token.kind == "text":
+            position = token.start if token.start < text_length else 0
+            append_run(
+                token.text,
+                bold_active[position] if text_length else False,
+                italic_active[position] if text_length else False,
+            )
+        elif token.remaining > 0:
+            position = token.start if token.start < text_length else 0
+            append_run(
+                token.char * token.remaining,
+                bold_active[position] if text_length else False,
+                italic_active[position] if text_length else False,
+            )
+    return tuple(runs)
+
+
+def _merge_rich_runs(runs: tuple[RichRun, ...]) -> tuple[RichRun, ...]:
+    merged: list[RichRun] = []
+    for run in runs:
+        if run.text == "":
+            continue
+        if merged and merged[-1].bold == run.bold and merged[-1].italic == run.italic:
+            previous = merged[-1]
+            merged[-1] = RichRun(previous.text + run.text, run.bold, run.italic)
+        else:
+            merged.append(run)
+    return tuple(merged)
+
+
+def _rich_words(runs: tuple[RichRun, ...]) -> list[RichWord]:
+    words: list[RichWord] = []
+    current_parts: list[RichRun] = []
+    pending_space: RichRun | None = None
+    for run in runs:
+        for piece in _INLINE_WHITESPACE_PATTERN.findall(run.text):
+            if piece.isspace():
+                if current_parts:
+                    words.append(RichWord(_merge_rich_runs(tuple(current_parts)), pending_space))
+                    current_parts = []
+                    pending_space = None
+                if words:
+                    pending_space = RichRun(" ", run.bold, run.italic)
+            else:
+                current_parts.append(RichRun(piece, run.bold, run.italic))
+    if current_parts:
+        words.append(RichWord(_merge_rich_runs(tuple(current_parts)), pending_space))
+    return words
+
+
+def _run_font_name(run: RichRun, fonts: dict[str, str]) -> str:
+    if run.bold and run.italic:
+        return fonts["entry_bold_italic"]
+    if run.bold:
+        return fonts["entry_bold"]
+    if run.italic:
+        return fonts.get("entry_italic", fonts["entry_regular"])
+    return fonts["entry_regular"]
+
+
+def _run_width(run: RichRun, fonts: dict[str, str], size: float) -> float:
+    return _string_width(run.text, _run_font_name(run, fonts), size)
+
+
+def _rich_word_width(word: RichWord, fonts: dict[str, str], size: float) -> float:
+    return sum(_run_width(run, fonts, size) for run in word.runs)
+
+
+def _split_rich_word(
+    word: RichWord,
+    fonts: dict[str, str],
+    size: float,
+    max_width: float,
+) -> list[RichWord]:
+    if max_width <= 0:
+        return [word]
+    chunks: list[RichWord] = []
+    current: list[RichRun] = []
+    current_width = 0.0
+
+    def flush_current() -> None:
+        nonlocal current, current_width
+        if current:
+            chunks.append(RichWord(_merge_rich_runs(tuple(current)), None))
+            current = []
+            current_width = 0.0
+
+    for run in word.runs:
+        font_name = _run_font_name(run, fonts)
+        for char in run.text:
+            char_width = _string_width(char, font_name, size)
+            if current and current_width + char_width > max_width + 0.01:
+                flush_current()
+            current.append(RichRun(char, run.bold, run.italic))
+            current_width += char_width
+    flush_current()
+    return chunks
+
+
+def _wrap_rich_words(
+    words: list[RichWord],
+    fonts: dict[str, str],
+    size: float,
+    max_width: float,
+    indent: float,
+) -> list[list[RichWord]]:
+    available = max(1.0, max_width - indent)
+    lines: list[list[RichWord]] = []
+    current: list[RichWord] = []
+    current_width = 0.0
+    default_space = _string_width(" ", fonts["entry_regular"], size)
+
+    for word in words:
+        if not word.runs:
+            continue
+        word_width = _rich_word_width(word, fonts, size)
+        if current:
+            space_width = (
+                _run_width(word.space, fonts, size)
+                if word.space is not None
+                else default_space
+            )
+            if current_width + space_width + word_width <= available + 0.01:
+                current.append(RichWord(word.runs, word.space))
+                current_width += space_width + word_width
+                continue
+            lines.append(current)
+            current = []
+            current_width = 0.0
+        if word_width <= available + 0.01:
+            current = [RichWord(word.runs, None)]
+            current_width = word_width
+            continue
+        chunks = _split_rich_word(word, fonts, size, available)
+        if not chunks:
+            continue
+        for chunk in chunks[:-1]:
+            lines.append([chunk])
+        current = [chunks[-1]]
+        current_width = _rich_word_width(chunks[-1], fonts, size)
+
+    if current:
+        lines.append(current)
+    return lines
+
+
+def wrap_markdown_lines(
+    text: str,
+    fonts: dict[str, str],
+    size: float,
+    max_width: float,
+    bullet_indent: float = 14.0,
+    justify: bool = True,
+) -> list[MarkdownLine]:
+    lines: list[MarkdownLine] = []
+    normalized = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
+    for raw_line in normalized.split("\n"):
+        if raw_line.strip() == "":
+            lines.append(MarkdownLine())
+            continue
+        bullet_match = _BULLET_LINE_PATTERN.match(raw_line)
+        if bullet_match:
+            leading = bullet_match.group(1).expandtabs(4)
+            level = 1 + len(leading) // 2
+            content = bullet_match.group(2)
+            indent = bullet_indent * level
+            bullet = True
+        else:
+            content = raw_line
+            indent = 0.0
+            bullet = False
+        runs = _parse_inline_markdown(content)
+        words = _rich_words(runs)
+        wrapped = _wrap_rich_words(words, fonts, size, max_width, indent)
+        if not wrapped:
+            lines.append(MarkdownLine())
+            continue
+        for index, word_line in enumerate(wrapped):
+            lines.append(
+                MarkdownLine(
+                    words=tuple(word_line),
+                    justify=bool(justify) and index < len(wrapped) - 1,
+                    bullet=bullet and index == 0,
+                    indent=indent,
+                )
+            )
+    while lines and not lines[-1].words:
+        lines.pop()
+    return lines
 
 
 def _format_date(key: str) -> str:
@@ -917,8 +1270,9 @@ def _draw_date_header(pdf: Any, text: str, fonts: dict[str, str]) -> None:
     accent = HexColor(PDF_CONFIG["colors"]["accent"])
     date_y = float(date_config["y"])
     pdf.setFillColor(accent)
-    pdf.setFont(fonts[date_config["weight"]], float(date_config["size"]))
-    if _SYNTHETIC_DATE_ITALIC:
+    date_font = fonts[date_config["weight"]]
+    pdf.setFont(date_font, float(date_config["size"]))
+    if date_font in _SYNTHETIC_ITALIC_FONTS:
         skew = float(date_config.get("syntheticItalicSkew", 0.22))
         pdf.saveState()
         pdf.transform(1, 0, skew, 1, -skew * date_y, 0)
@@ -960,9 +1314,77 @@ def _draw_text_line(
         cursor += word_width + gap
 
 
+def _synthetic_italic_skew() -> float:
+    return float(PDF_CONFIG["entry"]["date"].get("syntheticItalicSkew", 0.22))
+
+
+def _draw_rich_line(
+    pdf: Any,
+    line: MarkdownLine,
+    x: float,
+    baseline: float,
+    max_width: float,
+    fonts: dict[str, str],
+    size: float,
+    justify: bool,
+) -> None:
+    words = line.words
+    if not words:
+        return
+
+    word_widths = [_rich_word_width(word, fonts, size) for word in words]
+    default_space = _string_width(" ", fonts["entry_regular"], size)
+    space_widths = [0.0]
+    for word in words[1:]:
+        space_widths.append(
+            _run_width(word.space, fonts, size) if word.space is not None else default_space
+        )
+
+    extra = 0.0
+    if justify and len(words) > 1:
+        natural_width = sum(word_widths) + sum(space_widths)
+        if max_width - natural_width > 0.01:
+            extra = (max_width - natural_width) / (len(words) - 1)
+
+    cursor = x
+    for index, word in enumerate(words):
+        if index > 0:
+            cursor += space_widths[index] + extra
+        for run in word.runs:
+            font_name = _run_font_name(run, fonts)
+            width = _string_width(run.text, font_name, size)
+            if run.text:
+                pdf.setFont(font_name, size)
+                if font_name in _SYNTHETIC_ITALIC_FONTS:
+                    skew = _synthetic_italic_skew()
+                    pdf.saveState()
+                    pdf.transform(1, 0, skew, 1, -skew * baseline, 0)
+                    pdf.drawString(cursor, baseline, run.text)
+                    pdf.restoreState()
+                else:
+                    pdf.drawString(cursor, baseline, run.text)
+            cursor += width
+
+
+def _draw_bullet(
+    pdf: Any,
+    x: float,
+    baseline: float,
+    fonts: dict[str, str],
+    size: float,
+    slot_width: float,
+) -> None:
+    glyph = "•"
+    font_name = fonts["entry_regular"]
+    pdf.setFont(font_name, size)
+    glyph_width = _string_width(glyph, font_name, size)
+    offset = max(0.0, (slot_width - glyph_width) / 2)
+    pdf.drawString(x + offset, baseline, glyph)
+
+
 def _draw_entry_page(
     pdf: Any,
-    lines: list[str | tuple[str, bool]],
+    lines: list[MarkdownLine | str | tuple[str, bool]],
     header_text: str,
     fonts: dict[str, str],
 ) -> None:
@@ -979,21 +1401,44 @@ def _draw_entry_page(
     line_width = float(text_config["width"]) - 2 * padding
     font_name = fonts[text_config["weight"]]
     justify = bool(text_config.get("justify", False))
+    bullet_indent = float(text_config.get("bulletIndent", 14))
+    text_x = float(text_config["x"]) + padding
 
     pdf.setFillColor(text_color)
     pdf.setFont(font_name, size)
     for index, item in enumerate(lines):
+        baseline = top - size - index * leading
+        if baseline < float(text_config["y"]) + padding:
+            break
+        if isinstance(item, MarkdownLine):
+            if item.bullet:
+                _draw_bullet(
+                    pdf,
+                    text_x + item.indent - bullet_indent,
+                    baseline,
+                    fonts,
+                    size,
+                    bullet_indent,
+                )
+            _draw_rich_line(
+                pdf,
+                item,
+                text_x + item.indent,
+                baseline,
+                max(1.0, line_width - item.indent),
+                fonts,
+                size,
+                justify and item.justify,
+            )
+            continue
         if isinstance(item, tuple):
             line, line_justify = item
         else:
             line, line_justify = item, False
-        baseline = top - size - index * leading
-        if baseline < float(text_config["y"]) + padding:
-            break
         _draw_text_line(
             pdf,
             str(line),
-            float(text_config["x"]) + padding,
+            text_x,
             baseline,
             line_width,
             font_name,
@@ -1046,11 +1491,13 @@ def _build_content_plan(
     for date_key in dates:
         entry = entries_by_date.get(date_key)
         if entry is not None:
-            lines = wrap_justified_lines(
+            lines = wrap_markdown_lines(
                 entry["text"],
-                fonts[text_config["weight"]],
+                fonts,
                 size,
                 float(text_config["width"]) - 2 * float(text_config["padding"]),
+                float(text_config.get("bulletIndent", 14)),
+                bool(text_config.get("justify", False)),
             )
             text_pages = _paginate(lines, capacity)
         else:
@@ -1308,13 +1755,15 @@ def _build_overlay(
     )
     toc_pages = _paginate_toc(toc_groups, final_review is not None)
 
-    final_review_pages: list[list[tuple[str, bool]]] = []
+    final_review_pages: list[list[MarkdownLine]] = []
     if final_review is not None:
-        final_lines = wrap_justified_lines(
+        final_lines = wrap_markdown_lines(
             final_review["text"],
-            fonts[text_config["weight"]],
+            fonts,
             size,
             float(text_config["width"]) - 2 * float(text_config["padding"]),
+            float(text_config.get("bulletIndent", 14)),
+            bool(text_config.get("justify", False)),
         )
         final_review_pages = _paginate(final_lines, capacity)
 

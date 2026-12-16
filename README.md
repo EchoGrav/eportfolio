@@ -231,8 +231,11 @@ The `Export` tab edits the cover fields and output settings:
 Cover fields are optional. Empty fields are omitted from the rendered cover.
 The student name is title-cased and the subject is aligned with the
 `ePortfolio` title. Entry and final-review text is justified with equal left and
-right margins. `{date}` is replaced with the export day as `YYYY-MM-DD`; `.pdf`
-is appended if the name has no PDF suffix.
+right margins. Inline Markdown `*italic*` / `_italic_` and `**bold**` /
+`__bold__` (and `***bold italic***`) is rendered; lines starting with `- `,
+`* ` or `+ ` become bullet lists with hanging indents. `{date}` is replaced
+with the export day as `YYYY-MM-DD`; `.pdf` is appended if the name has no PDF
+suffix.
 
 `Write Final Review` creates `entries/final-review.md` if needed and opens it
 with `omawrite`. Its content is appended after all dated entries when exporting.
@@ -258,7 +261,8 @@ text and media pages. Fonts are bundled in `fonts/` (Barlow Condensed, IBM Plex
 Mono and Outfit, with OFL licenses), so export works offline. Entry text uses
 IBM Plex Mono by default; select Outfit in the Export tab or with `entryFont` in
 the settings JSON. The exporter still accepts matching fonts from a ZIP or
-system font directories, and falls back to Helvetica.
+system font directories, and falls back to Helvetica. While an export runs, the
+Export button shows an animated progress indicator.
 
 ## Dependencies
 
@@ -420,9 +424,9 @@ This release targets Omarchy 4.5 / 4.6+ and Qt 6.12:
 
 - PDF export requires the Python packages listed in
   `scripts/requirements.txt`.
-- Bundled Outfit has no italic file; when Outfit is selected, date headers use
-  Outfit Bold with a synthetic skew. IBM Plex Mono uses its bundled Bold Italic
-  font.
+- Bundled Outfit has no italic file; when Outfit is selected, italic text and
+  date headers use synthetic oblique skew. IBM Plex Mono uses its bundled Italic
+  and Bold Italic fonts.
 - The final review file name is fixed as `entries/final-review.md`.
 - PDF media pages are merged as vector pages. Images are embedded through
   ReportLab/Pillow. Unsupported media formats are rejected before copying.

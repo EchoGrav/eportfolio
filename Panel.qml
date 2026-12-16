@@ -625,6 +625,7 @@ Panel {
     property string label: ""
     property string iconText: ""
     property bool primary: false
+    property bool busy: false
     signal clicked()
 
     implicitHeight: Style.space(34)
@@ -642,7 +643,7 @@ Panel {
       spacing: Style.space(6)
 
       Text {
-        visible: button.iconText !== ""
+        visible: button.iconText !== "" && !button.busy
         text: button.iconText
         color: !button.enabled
           ? root.tertiaryForeground
@@ -659,6 +660,36 @@ Panel {
         font.family: root.contentFontFamily
         font.pixelSize: Style.font.bodySmall
         font.bold: button.primary
+      }
+
+      Row {
+        visible: button.busy
+        spacing: Style.space(2)
+
+        Repeater {
+          model: 3
+
+          Rectangle {
+            id: dot
+            property int dotIndex: index
+            width: Style.space(4)
+            height: width
+            radius: width / 2
+            color: !button.enabled
+              ? root.tertiaryForeground
+              : button.primary ? Commons.Color.accent : root.contentForeground
+            opacity: 0.25
+
+            SequentialAnimation on opacity {
+              loops: Animation.Infinite
+              running: button.busy
+              PauseAnimation { duration: dot.dotIndex * 140 }
+              NumberAnimation { to: 1.0; duration: 220 }
+              NumberAnimation { to: 0.25; duration: 420 }
+              PauseAnimation { duration: (2 - dot.dotIndex) * 140 }
+            }
+          }
+        }
       }
     }
 
@@ -1188,8 +1219,9 @@ Panel {
           ActionButton {
             width: parent.width
             iconText: "\uF019"
-            label: root.exporting ? "Exporting ..." : "Export PDF"
+            label: root.exporting ? "Exporting" : "Export PDF"
             primary: true
+            busy: root.exporting
             enabled: !root.exporting && !root.addingMedia && !root.writingFinalReview && root.serviceReady && root.settingsReady
             onClicked: root.exportPdf()
           }
