@@ -254,9 +254,15 @@ under each group. Entries without a configured tag are listed under `Other
 entries`, and the final review is listed last. Every PDF page, including the
 cover and contents pages, has a page number at the bottom.
 
-Text pages show `DD.MM.YYYY`; continuation pages add `(current/total)`. Media
-pages show `Media DD.MM.YYYY (current/total)` with the counter omitted for a
-single page. A selected PDF contributes one output page per source page.
+Text pages show `DD.MM.YYYY` in the selected entry font at regular weight and a
+larger size than the body. The entry area is shifted down to leave space below
+the heading for writing the matching topic, while its bottom edge stays fixed.
+The heading appends the chronological position among entries sharing the
+entry's first configured primary tag, for example `(3/7)`; entries without a
+primary tag omit it. If an entry checks multiple primary tags, the first one in
+`tags.json` is used. Continuation pages additionally add `(current/total)`.
+Media pages show `Media DD.MM.YYYY (current/total)` with the counter omitted for
+a single page. A selected PDF contributes one output page per source page.
 
 The bundled `ePortfolioTemplate.pdf` supplies the cover and the background for
 text and media pages. Fonts are bundled in `fonts/` (Barlow Condensed, IBM Plex

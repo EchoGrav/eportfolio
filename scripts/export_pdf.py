@@ -150,14 +150,14 @@ PDF_CONFIG: dict[str, Any] = {
             "x": 60,
             "y": 785,
             "size": 17,
-            "weight": "entry_bold_italic",
+            "weight": "entry_regular",
             "syntheticItalicSkew": 0.22,
         },
         "text": {
             "x": 78,
             "y": 50,
             "width": 439.5,
-            "height": 697,
+            "height": 667,
             "padding": 12,
             "size": 12,
             "fontSizeScale": {
@@ -1114,6 +1114,7 @@ def _load_entries(entries_dir: Path) -> list[dict[str, Any]]:
             {
                 "date": path.stem,
                 "text": body,
+                "primary_tags": primary_tags,
                 "tags": primary_tags | secondary_tags,
             }
         )
@@ -1310,6 +1311,36 @@ def _draw_cover(
             float(info["valueSize"]),
             text_color,
         )
+
+
+def _build_tag_progress(
+    entries_by_date: dict[str, dict[str, Any]],
+    primary_tags: list[str],
+) -> dict[str, str]:
+    configured = [label.casefold() for label in primary_tags]
+    ordered_dates = sorted(entries_by_date)
+    topics: dict[str, str] = {}
+    for date_key in ordered_dates:
+        entry_primary = set(entries_by_date[date_key].get("primary_tags", set()))
+        topic = next((label for label in configured if label in entry_primary), None)
+        if topic is None and entry_primary:
+            topic = sorted(entry_primary)[0]
+        if topic is not None:
+            topics[date_key] = topic
+
+    totals: dict[str, int] = {}
+    for topic in topics.values():
+        totals[topic] = totals.get(topic, 0) + 1
+
+    positions: dict[str, int] = {}
+    progress: dict[str, str] = {}
+    for date_key in ordered_dates:
+        topic = topics.get(date_key)
+        if topic is None:
+            continue
+        positions[topic] = positions.get(topic, 0) + 1
+        progress[date_key] = f"({positions[topic]}/{totals[topic]})"
+    return progress
 
 
 def _draw_date_header(pdf: Any, text: str, fonts: dict[str, str]) -> None:
@@ -1820,6 +1851,7 @@ def _build_overlay(
         secondary_tags,
     )
     toc_pages = _paginate_toc(toc_groups, final_review is not None)
+    tag_progress = _build_tag_progress(entries_by_date, primary_tags)
 
     final_review_pages: list[list[MarkdownLine]] = []
     if final_review is not None:
@@ -1882,6 +1914,8 @@ def _build_overlay(
         text_total = len(text_pages)
         for page_index, page_lines in enumerate(text_pages):
             header = _format_date(date_key)
+            if date_key in tag_progress:
+                header += f" {tag_progress[date_key]}"
             if text_total > 1:
                 header += f" ({page_index + 1}/{text_total})"
             _draw_entry_page(
