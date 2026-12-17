@@ -105,17 +105,18 @@ omarchy-shell shell rescanPlugins
 ## Usage
 
 Click the ePortfolio icon to open the panel. The panel has two tabs. The list
-icon opens all entries together, followed by the tags and settings buttons.
-Buttons that open an editor or file chooser close the panel first, then hand
-over to the external window.
+icon opens all entries together, the tags button edits tags, the settings
+button opens the settings file and the folder button opens the entries folder
+in the default file manager. Buttons that open an editor or file chooser close
+the panel first, then hand over to the external window.
 
 ### New / Add
 
 The date fields default to today. `Create & open` creates
 `~/.local/state/eportfolio/entries/YYYY-MM-DD.md` if it does not exist and
-opens it with `omawrite`. Pressing Enter in any date field does the same. New
-files start with a date heading, the configured tag checklists and the entry
-body:
+opens it with `omawrite`. Pressing Enter in any date field does the same;
+Shift+Enter runs `Add media` for that date. New files start with a date
+heading, the configured tag checklists and the entry body:
 
 ```markdown
 # 07.12.2026

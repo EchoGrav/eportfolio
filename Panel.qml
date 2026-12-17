@@ -252,6 +252,27 @@ Panel {
     }
   }
 
+  function openEntriesFolder() {
+    if (root.busy) return
+    if (!root.service) {
+      root._setStatus("Service is not available.", true)
+      return
+    }
+
+    root.busy = true
+    root._setStatus("Opening entries folder ...", false)
+    root.close()
+    var started = root.service.openEntriesFolder(function(ok, message) {
+      if (!root.alive) return
+      root.busy = false
+      if (!ok) root._showLaunchError(message, "The entries folder could not be opened.")
+    })
+    if (!started) {
+      root.busy = false
+      root._showLaunchError(root.service.lastError || "", "The entries folder could not be opened.")
+    }
+  }
+
   function _rememberPanelState() {
     root.mediaReturnTab = root.activeTab
     root.mediaReturnDay = root.dayText
@@ -568,6 +589,7 @@ Panel {
     signal edited(string text)
     signal committed(string text)
     signal accepted()
+    signal shiftAccepted()
 
     onValueChanged: {
       if (!input) return
@@ -605,12 +627,14 @@ Panel {
         if (input.activeFocus && text !== field.value) field.edited(text)
       }
       Keys.onEscapePressed: input.focus = false
-      Keys.onReturnPressed: {
-        field.accepted()
+      Keys.onReturnPressed: function(event) {
+        if (event.modifiers & Qt.ShiftModifier) field.shiftAccepted()
+        else field.accepted()
         input.focus = false
       }
-      Keys.onEnterPressed: {
-        field.accepted()
+      Keys.onEnterPressed: function(event) {
+        if (event.modifiers & Qt.ShiftModifier) field.shiftAccepted()
+        else field.accepted()
         input.focus = false
       }
       onActiveFocusChanged: {
@@ -870,6 +894,16 @@ Panel {
             fontFamily: root.contentFontFamily
             onClicked: root.openSettings()
           }
+
+          PanelActionButton {
+            Layout.alignment: Qt.AlignVCenter
+            iconText: "\uF07C"
+            tooltipText: "Open entries folder"
+            size: Style.space(28)
+            foreground: root.contentForeground
+            fontFamily: root.contentFontFamily
+            onClicked: root.openEntriesFolder()
+          }
         }
 
         Rectangle {
@@ -1004,6 +1038,7 @@ Panel {
                   root._clearStatus()
                 }
                 onAccepted: root.submitEntry()
+                onShiftAccepted: root.addMedia()
               }
             }
 
@@ -1031,6 +1066,7 @@ Panel {
                   root._clearStatus()
                 }
                 onAccepted: root.submitEntry()
+                onShiftAccepted: root.addMedia()
               }
             }
 
@@ -1058,6 +1094,7 @@ Panel {
                   root._clearStatus()
                 }
                 onAccepted: root.submitEntry()
+                onShiftAccepted: root.addMedia()
               }
             }
           }

@@ -257,6 +257,21 @@ Item {
     return true
   }
 
+  function openEntriesFolder(callback) {
+    if (!root.ready) {
+      root.lastError = "The entries folder is not ready"
+      return false
+    }
+    var launched = Quickshell.execDetached(["xdg-open", root.entriesDir])
+    if (launched === false) {
+      root.lastError = "The entries folder could not be opened"
+      return false
+    }
+    root.lastError = ""
+    if (callback) callback(true, root.entriesDir)
+    return true
+  }
+
   function _refreshAllEntriesWatcher() {
     if (!root.ready) return
     root.allEntriesWatchPath = ""
