@@ -157,8 +157,12 @@ Item {
   }
 
   function _normalizeEditor(value) {
-    var token = String(value || "").trim().toLowerCase()
-    return token === "typora" ? "typora" : "omawrite"
+    var token = String(value || "").trim()
+    if (token === "" || /[\u0000-\u001f\u007f]/.test(token)) return "omawrite"
+    var lower = token.toLowerCase()
+    if (lower === "omawrite" || lower === "typora" || lower === "nvim") return lower
+    if (lower === "neovim") return "nvim"
+    return token
   }
 
   function _normalizeSettings(raw) {
@@ -225,7 +229,21 @@ Item {
   }
 
   function _launchEditor(path) {
-    return Quickshell.execDetached([root._editorCommand(), String(path || "")])
+    var parts = root._editorCommand().split(/\s+/)
+    var args = []
+    for (var index = 0; index < parts.length; index++) {
+      if (parts[index] !== "") args.push(parts[index])
+    }
+    if (args.length === 0) return false
+    var executable = args[0]
+    var slash = executable.lastIndexOf("/")
+    var base = (slash >= 0 ? executable.substring(slash + 1) : executable).toLowerCase()
+    var terminalEditors = ["nvim", "neovim", "vim", "vi", "nano", "micro", "helix", "hx"]
+    args.push(String(path || ""))
+    if (terminalEditors.indexOf(base) !== -1) {
+      return Quickshell.execDetached(["omarchy-launch-tui"].concat(args))
+    }
+    return Quickshell.execDetached(args)
   }
 
   function saveSettings(values) {

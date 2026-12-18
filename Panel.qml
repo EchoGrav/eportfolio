@@ -50,6 +50,7 @@ Panel {
   property string exportFont: "IBM Plex Mono"
   property int exportFontSize: 100
   property string editor: "omawrite"
+  readonly property string selectedEditor: root._normalizeEditor(root.editor)
   property string exportDestination: "~/Documents/"
   property string exportFilename: "ePortfolio-{date}.pdf"
   property bool settingsFieldsLoaded: false
@@ -88,6 +89,15 @@ Panel {
     var out = []
     for (var index = 0; index < value.length; index++) out.push(value[index])
     return out
+  }
+
+  function _normalizeEditor(value) {
+    var token = String(value || "").trim()
+    if (token === "" || /[\u0000-\u001f\u007f]/.test(token)) return "omawrite"
+    var lower = token.toLowerCase()
+    if (lower === "omawrite" || lower === "typora" || lower === "nvim") return lower
+    if (lower === "neovim") return "nvim"
+    return token
   }
 
   function _statValue(value, available) {
@@ -212,7 +222,7 @@ Panel {
     root.exportFont = String(settings.entryFont || "IBM Plex Mono")
     var fontSize = Number(settings.entryFontSize)
     root.exportFontSize = fontSize === 90 || fontSize === 100 || fontSize === 110 ? fontSize : 100
-    root.editor = String(settings.editor || "") === "typora" ? "typora" : "omawrite"
+    root.editor = root._normalizeEditor(settings.editor)
     root.exportDestination = String(settings.destination || "~/Documents/")
     root.exportFilename = String(settings.filename || "ePortfolio-{date}.pdf")
     root.settingsFieldsLoaded = true
@@ -224,6 +234,7 @@ Panel {
     else if (field === "year") root.exportYear = String(text || "")
     else if (field === "class") root.exportClass = String(text || "")
     else if (field === "subject") root.exportSubject = String(text || "")
+    else if (field === "editor") root.editor = String(text || "")
     else if (field === "destination") root.exportDestination = String(text || "")
     else if (field === "filename") root.exportFilename = String(text || "")
   }
@@ -265,7 +276,8 @@ Panel {
   }
 
   function setEditor(editor) {
-    var value = String(editor || "") === "typora" ? "typora" : "omawrite"
+    var value = root._normalizeEditor(editor)
+    if (root.opened) keyCatcher.forceActiveFocus()
     if (root.editor === value) return
     root.editor = value
     root.saveExportFields()
@@ -273,6 +285,7 @@ Panel {
 
   function _commitExportField(field, text) {
     root._setExportField(field, text)
+    if (field === "editor") root.editor = root._normalizeEditor(root.editor)
     root.saveExportFields()
   }
 
@@ -1636,16 +1649,40 @@ Panel {
             TabButton {
               Layout.fillWidth: true
               label: "Omawrite"
-              active: root.editor === "omawrite"
+              active: root.selectedEditor === "omawrite"
               onClicked: root.setEditor("omawrite")
             }
 
             TabButton {
               Layout.fillWidth: true
               label: "Typora"
-              active: root.editor === "typora"
+              active: root.selectedEditor === "typora"
               onClicked: root.setEditor("typora")
             }
+
+            TabButton {
+              Layout.fillWidth: true
+              label: "Neovim"
+              active: root.selectedEditor === "nvim"
+              onClicked: root.setEditor("nvim")
+            }
+          }
+
+          LabeledField {
+            width: parent.width
+            label: "Editor command"
+            fieldName: "editor"
+            value: root.editor
+            placeholder: "omawrite, typora, nvim or /path/to/editor"
+          }
+
+          Text {
+            width: parent.width
+            text: "Neovim opens in a terminal window. Other commands run directly with the file path; optional arguments are separated by spaces."
+            color: root.tertiaryForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.Wrap
           }
 
           Text {
