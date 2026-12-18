@@ -257,14 +257,10 @@ as a file header and preserved. The sync state is stored in
 
 ### Export
 
-The `Export` tab edits the cover fields, output settings and default editor:
-
-- name, school, year, class, subject
-- entry font: `IBM Plex Mono` (default), `Outfit` or `Barlow Condensed`
-- font size, `90%`, `100%` (default) or `110%`
-- export folder, default `~/Documents/`
-- file name, default `ePortfolio-{date}.pdf`
-- default editor: enter an app or command (default `omawrite`, e.g. `typora`, `nvim` or `code --wait`)
+The `Export` tab provides `Write Final Review` and `Export PDF`. All cover,
+font, editor and output settings are configured in
+`~/.local/state/eportfolio/settings.json`; the gear button at the top right of
+the panel opens that file. Changes are picked up automatically.
 
 Cover fields are optional. Empty fields are omitted from the rendered cover.
 The student name is title-cased and the subject is aligned with the
@@ -304,9 +300,9 @@ a single page. A selected PDF contributes one output page per source page.
 The bundled `ePortfolioTemplate.pdf` supplies the cover and the background for
 text and media pages. Fonts are bundled in `fonts/` (Barlow Condensed, IBM Plex
 Mono and Outfit, with OFL licenses), so export works offline. Entry text uses
-IBM Plex Mono by default; select Outfit or Barlow Condensed in the Export tab
-or with `entryFont` in the settings JSON. IBM Plex Mono is rendered at 85% of
-the selected font size so its monospaced lines stay narrower than Outfit. The
+IBM Plex Mono by default; set `entryFont` to `Outfit` or `Barlow Condensed` in
+the settings JSON. IBM Plex Mono is rendered at 85% of the selected font size so
+its monospaced lines stay narrower than Outfit. The
 exporter still accepts matching fonts from a ZIP or system font directories,
 and falls back to Helvetica. While an export runs, the Export button shows an
 animated progress indicator.
@@ -320,7 +316,7 @@ terminal workflow and Omarchy's `pkexec` password dialog.
 
 ## Configure
 
-The plugin stores user settings in:
+The plugin stores all user settings in:
 
 ```text
 ~/.local/state/eportfolio/settings.json
@@ -354,8 +350,8 @@ arguments, such as `typora`, `nvim` or `code --wait`. Empty or invalid values
 fall back to `omawrite`. Neovim and other known terminal editors (`nvim`,
 `neovim`, `vim`, `vi`, `nano`, `micro`, `helix`, `hx`) open through
 `omarchy-launch-tui`; other commands are executed directly with the file path
-appended. Paths containing spaces are not supported in the editor field. It is
-used for opening entries, the combined entries file and the final review.
+appended. Paths containing spaces are not supported in the editor setting. It
+is used for opening entries, the combined entries file and the final review.
 `conf/settings.json` in
 the plugin directory is only the initial default copied to the state directory
 on first use. `destination` is expanded with `~`; if it is missing or not
