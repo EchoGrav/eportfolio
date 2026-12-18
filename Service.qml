@@ -41,6 +41,7 @@ Item {
   readonly property string syncEntriesScriptPath: pluginDir + "/scripts/sync_entries.py"
   readonly property string checkDependenciesScriptPath: pluginDir + "/scripts/check_dependencies.py"
   readonly property string installDependenciesScriptPath: pluginDir + "/scripts/install_dependencies.sh"
+  readonly property string statsScriptPath: pluginDir + "/scripts/portfolio_stats.py"
 
   property bool initializing: true
   property bool ready: false
@@ -59,6 +60,11 @@ Item {
   property bool installingDependencies: false
   property var missingDependencies: []
   readonly property bool dependenciesMissing: missingDependencies.length > 0
+  property var stats: ({ words: 0, pages: 0, lines: 0, media: 0, pagesAvailable: false })
+  property bool statsReady: false
+  property bool statsLoading: false
+  property bool statsRefreshPending: false
+  property string statsError: ""
   property string lastError: ""
 
   readonly property var mediaSuffixes: [
@@ -178,7 +184,10 @@ Item {
       root.settingsRecoveryAttempted = false
       root.settingsFallbackApplied = false
       root.lastError = "Settings file was invalid; defaults restored"
-      if (root.ready) settingsFile.setText(JSON.stringify(root.settings, null, 2) + "\n")
+      if (root.ready) {
+        settingsFile.setText(JSON.stringify(root.settings, null, 2) + "\n")
+        root.scheduleStatsRefresh()
+      }
       return
     }
     root.settings = root._normalizeSettings(parsed)
@@ -186,13 +195,17 @@ Item {
     root.settingsRecoveryAttempted = false
     root.settingsFallbackApplied = false
     root.lastError = ""
+    if (root.ready) root.scheduleStatsRefresh()
   }
 
   function _useFallbackSettings() {
     root.settingsFallbackApplied = true
     root.settings = root._normalizeSettings({})
     root.settingsReady = true
-    if (root.ready) settingsFile.setText(JSON.stringify(root.settings, null, 2) + "\n")
+    if (root.ready) {
+      settingsFile.setText(JSON.stringify(root.settings, null, 2) + "\n")
+      root.scheduleStatsRefresh()
+    }
   }
 
   function saveSettings(values) {
@@ -201,6 +214,7 @@ Item {
     root.settings = next
     root.settingsReady = true
     settingsFile.setText(JSON.stringify(next, null, 2) + "\n")
+    root.scheduleStatsRefresh()
     return true
   }
 
@@ -348,6 +362,59 @@ Item {
     ]
     finalReviewProcess.running = true
     return true
+  }
+
+  function scheduleStatsRefresh() {
+    if (!root.ready) return
+    statsRefreshTimer.restart()
+  }
+
+  function refreshStats() {
+    if (!root.ready) return false
+    if (statsProcess.running) {
+      root.statsRefreshPending = true
+      return false
+    }
+
+    root.statsLoading = true
+    root.statsError = ""
+    statsProcess.command = [
+      "sh", "-c",
+      'command -v python3 >/dev/null 2>&1 || { echo "python3 was not found" >&2; exit 127; }; exec python3 "$1" --settings "$2" --entries-dir "$3" --media-dir "$4" --tags "$5"',
+      "eportfolio-stats",
+      root.statsScriptPath,
+      root.settingsPath,
+      root.entriesDir,
+      root.mediaDir,
+      root.tagsPath
+    ]
+    statsProcess.running = true
+    return true
+  }
+
+  function _applyStats(text) {
+    var parsed = null
+    try {
+      parsed = JSON.parse(String(text || ""))
+    } catch (error) {
+      root.statsError = "Stats output is invalid"
+      return
+    }
+    if (!parsed || typeof parsed !== "object") {
+      root.statsError = "Stats output is invalid"
+      return
+    }
+
+    var pagesAvailable = parsed.pages !== null && parsed.pages !== undefined && !isNaN(Number(parsed.pages))
+    root.stats = {
+      words: Math.max(0, Math.floor(Number(parsed.words) || 0)),
+      pages: pagesAvailable ? Math.max(0, Math.floor(Number(parsed.pages))) : 0,
+      lines: Math.max(0, Math.floor(Number(parsed.lines) || 0)),
+      media: Math.max(0, Math.floor(Number(parsed.media) || 0)),
+      pagesAvailable: pagesAvailable
+    }
+    root.statsReady = true
+    root.statsError = ""
   }
 
   function checkDependencies() {
@@ -504,6 +571,7 @@ Item {
     root._mediaFiles = []
     root._mediaDateKey = ""
     if (!ok) root.lastError = String(message || "Media could not be added")
+    else root.scheduleStatsRefresh()
     if (callback) callback(ok, message)
   }
 
@@ -562,6 +630,7 @@ Item {
         settingsFile.reload()
         root.allEntriesWatchPath = root.allEntriesPath
         root.checkDependencies()
+        root.scheduleStatsRefresh()
       })
     }
   }
@@ -605,6 +674,7 @@ Item {
         }
       }
       root.missingDependencies = packages
+      if (packages.length === 0) root.scheduleStatsRefresh()
     }
   }
 
@@ -672,6 +742,35 @@ Item {
     onTriggered: root.importAllEntries()
   }
 
+  Timer {
+    id: statsRefreshTimer
+    interval: 400
+    repeat: false
+    onTriggered: root.refreshStats()
+  }
+
+  Process {
+    id: statsProcess
+    running: false
+    stdout: StdioCollector {
+      id: statsStdout
+      waitForEnd: true
+    }
+    stderr: StdioCollector {
+      id: statsStderr
+      waitForEnd: true
+    }
+    onExited: function(exitCode) {
+      root.statsLoading = false
+      if (exitCode === 0) root._applyStats(String(statsStdout.text || ""))
+      else root.statsError = String(statsStderr.text || "").trim() || "Portfolio stats could not be loaded"
+      if (root.statsRefreshPending) {
+        root.statsRefreshPending = false
+        Qt.callLater(root.refreshStats)
+      }
+    }
+  }
+
   Process {
     id: touchEntryProcess
     running: false
@@ -726,7 +825,10 @@ Item {
       waitForEnd: true
     }
     onExited: function(exitCode) {
-      if (exitCode === 0) return
+      if (exitCode === 0) {
+        root.scheduleStatsRefresh()
+        return
+      }
       var errorText = String(allEntriesImportStderr.text || "").trim()
       if (errorText.indexOf("Another entry sync is already running") !== -1) {
         root.scheduleAllEntriesImport()

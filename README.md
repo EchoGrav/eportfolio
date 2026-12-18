@@ -30,11 +30,11 @@ current Arch/Omarchy package versions at the time of writing.
 | xdg-desktop-portal | `1.22.1-2` | Yes | Portal service for the file chooser |
 | xdg-desktop-portal-gtk | `1.15.3-2` | Yes | Native media file chooser |
 | POSIX shell + coreutils | `sh`, `cp`, `mkdir`, `touch`, `test` | Yes, via `base` | State, entry and media handling |
-| Python | `3.14.10-1` | Yes, via `python-gobject` | PDF export, state migration and combined-entry sync |
+| Python | `3.14.10-1` | Yes, via `python-gobject` | PDF export, portfolio stats, state migration and combined-entry sync |
 | pip | `26.2.2-1` | No, only for the optional pip install | Install the pinned PDF packages |
-| ReportLab | `5.1.2-1` | No, offered in the panel | PDF layout, fonts and page merging |
-| pypdf | `7.2.0-1` | No, offered in the panel | Read and merge existing PDFs |
-| Pillow | `13.0.0-1` | No, offered in the panel | Image decoding and PDF embedding |
+| ReportLab | `5.1.2-1` | No, offered in the panel | PDF layout, fonts, portfolio stats and page merging |
+| pypdf | `7.2.0-1` | No, offered in the panel | Read, count and merge existing PDFs |
+| Pillow | `13.0.0-1` | No, offered in the panel | Image decoding, PDF embedding and media stats |
 | charset-normalizer | `3.5.1-1` | No, offered in the panel | Transitive ReportLab dependency |
 
 All required runtime system packages in the table are preinstalled. The PDF
@@ -150,6 +150,24 @@ images and PDFs are copied to:
 
 The date used is the one selected when the chooser was opened. Original file
 names are preserved. Unsupported file types are rejected before copying.
+
+### Portfolio stats
+
+The top of the panel shows `Words`, `Pages`, `Lines` and `Media` for all valid
+dated entries and the final review:
+
+- `Words` counts the text words in entry bodies, excluding Markdown formatting
+  and the tag sections.
+- `Lines` counts non-empty rendered lines after wrapping with the selected entry
+  font and font size.
+- `Pages` matches the PDF export plan: cover, contents, entry text pages, media
+  pages and the final review.
+- `Media` counts supported image and PDF attachment files in valid media date
+  folders.
+
+Counts refresh when the panel opens and after media, settings, dependency or
+combined-entry sync changes. If the PDF layout dependencies are unavailable,
+`Pages` shows `—` while the other counts remain available.
 
 Before the chooser maps, the plugin installs a Hyprland window rule for the
 picker title and portal class, so it opens floating and centered at `875x600`

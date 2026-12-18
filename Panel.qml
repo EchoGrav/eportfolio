@@ -64,6 +64,15 @@ Panel {
   readonly property bool writingFinalReview: root.service && root.service.writingFinalReview === true
   readonly property bool dependenciesMissing: root.service && root.service.dependenciesMissing === true
   readonly property var missingDependencies: root.service ? (root.service.missingDependencies || []) : []
+  readonly property var stats: root.service && root.service.stats ? root.service.stats : ({})
+  readonly property bool statsReady: root.service && root.service.statsReady === true
+
+  function _statValue(value, available) {
+    if (!available) return "—"
+    var number = Number(value)
+    if (isNaN(number)) return "—"
+    return String(Math.max(0, Math.round(number)))
+  }
 
   function noteTextFocus(active) {
     root.textFocusCount = Math.max(0, root.textFocusCount + (active ? 1 : -1))
@@ -178,6 +187,7 @@ Panel {
     root.activeTab = "new"
     root.settingsFieldsLoaded = false
     root._syncSettingsFields(true)
+    if (root.service && root.service.scheduleStatsRefresh) root.service.scheduleStatsRefresh()
     root.controller.show()
   }
 
@@ -774,6 +784,30 @@ Panel {
     }
   }
 
+  component StatItem: ColumnLayout {
+    id: item
+    property string label: ""
+    property string value: "—"
+    spacing: Style.space(1)
+
+    Text {
+      Layout.alignment: Qt.AlignHCenter
+      text: item.value
+      color: root.contentForeground
+      font.family: root.contentFontFamily
+      font.pixelSize: Style.font.body
+      font.bold: true
+    }
+
+    Text {
+      Layout.alignment: Qt.AlignHCenter
+      text: item.label
+      color: root.tertiaryForeground
+      font.family: root.contentFontFamily
+      font.pixelSize: Style.font.caption
+    }
+  }
+
   component LabeledField: ColumnLayout {
     id: field
     property string label: ""
@@ -928,6 +962,62 @@ Panel {
             label: "Export"
             active: root.activeTab === "export"
             onClicked: root.setTab("export")
+          }
+        }
+
+        Rectangle {
+          width: parent.width
+          height: statsLayout.implicitHeight + Style.space(20)
+          radius: Style.cornerRadius
+          color: Qt.alpha(root.contentForeground, 0.03)
+          border.width: 1
+          border.color: Qt.alpha(root.contentForeground, 0.09)
+
+          ColumnLayout {
+            id: statsLayout
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.leftMargin: Style.space(10)
+            anchors.rightMargin: Style.space(10)
+            spacing: Style.space(7)
+
+            Text {
+              text: "Portfolio stats"
+              color: root.secondaryForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(4)
+
+              StatItem {
+                Layout.fillWidth: true
+                label: "Words"
+                value: root._statValue(root.stats.words, root.statsReady)
+              }
+
+              StatItem {
+                Layout.fillWidth: true
+                label: "Pages"
+                value: root._statValue(root.stats.pages, root.statsReady && root.stats.pagesAvailable !== false)
+              }
+
+              StatItem {
+                Layout.fillWidth: true
+                label: "Lines"
+                value: root._statValue(root.stats.lines, root.statsReady)
+              }
+
+              StatItem {
+                Layout.fillWidth: true
+                label: "Media"
+                value: root._statValue(root.stats.media, root.statsReady)
+              }
+            }
           }
         }
 
