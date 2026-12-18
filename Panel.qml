@@ -42,6 +42,16 @@ Panel {
   property string pendingDeleteKind: ""
   property string pendingDeleteDate: ""
   property string pendingDeleteName: ""
+  property string exportName: ""
+  property string exportSchool: ""
+  property string exportYear: ""
+  property string exportClass: ""
+  property string exportSubject: ""
+  property string exportFont: "IBM Plex Mono"
+  property int exportFontSize: 100
+  property string exportDestination: "~/Documents/"
+  property string exportFilename: "ePortfolio-{date}.pdf"
+  property bool settingsFieldsLoaded: false
 
   readonly property color contentForeground: root.barForeground
   readonly property color secondaryForeground: Qt.darker(contentForeground, 1.35)
@@ -188,6 +198,76 @@ Panel {
     return value
   }
 
+  function _syncSettingsFields(force) {
+    if (!root.service || !root.service.settingsReady) return
+    if (!force && root.activeTab === "export" && root.textFocusCount > 0) return
+    var settings = root.service.settings || {}
+    var cover = settings.cover || {}
+    root.exportName = String(cover.name || "")
+    root.exportSchool = String(cover.school || "")
+    root.exportYear = String(cover.year || "")
+    root.exportClass = String(cover.class || "")
+    root.exportSubject = String(cover.subject || "")
+    root.exportFont = String(settings.entryFont || "IBM Plex Mono")
+    var fontSize = Number(settings.entryFontSize)
+    root.exportFontSize = fontSize === 90 || fontSize === 100 || fontSize === 110 ? fontSize : 100
+    root.exportDestination = String(settings.destination || "~/Documents/")
+    root.exportFilename = String(settings.filename || "ePortfolio-{date}.pdf")
+    root.settingsFieldsLoaded = true
+  }
+
+  function _setExportField(field, text) {
+    if (field === "name") root.exportName = String(text || "")
+    else if (field === "school") root.exportSchool = String(text || "")
+    else if (field === "year") root.exportYear = String(text || "")
+    else if (field === "class") root.exportClass = String(text || "")
+    else if (field === "subject") root.exportSubject = String(text || "")
+    else if (field === "destination") root.exportDestination = String(text || "")
+    else if (field === "filename") root.exportFilename = String(text || "")
+  }
+
+  function saveExportFields() {
+    if (!root.service || !root.settingsReady || !root.settingsFieldsLoaded) return
+    var settings = root.service.settings || {}
+    root.service.saveSettings({
+      cover: {
+        name: root.exportName,
+        school: root.exportSchool,
+        year: root.exportYear,
+        class: root.exportClass,
+        subject: root.exportSubject
+      },
+      entryFont: root.exportFont,
+      entryFontSize: root.exportFontSize,
+      editor: settings.editor,
+      destination: root.exportDestination,
+      filename: root.exportFilename
+    })
+  }
+
+  function setExportFont(font) {
+    var value = String(font || "")
+    if (value !== "Outfit" && value !== "Barlow Condensed" && value !== "IBM Plex Mono") {
+      value = "IBM Plex Mono"
+    }
+    if (root.exportFont === value) return
+    root.exportFont = value
+    root.saveExportFields()
+  }
+
+  function setExportFontSize(size) {
+    var value = Number(size)
+    if (value !== 90 && value !== 100 && value !== 110) value = 100
+    if (root.exportFontSize === value) return
+    root.exportFontSize = value
+    root.saveExportFields()
+  }
+
+  function _commitExportField(field, text) {
+    root._setExportField(field, text)
+    root.saveExportFields()
+  }
+
   function open() {
     root._resetDate()
     root._clearStatus()
@@ -195,11 +275,14 @@ Panel {
     root.busy = false
     root.textFocusCount = 0
     root.activeTab = "new"
+    root.settingsFieldsLoaded = false
+    root._syncSettingsFields(true)
     if (root.service && root.service.scheduleStatsRefresh) root.service.scheduleStatsRefresh()
     root.controller.show()
   }
 
   function close() {
+    root.saveExportFields()
     root._resetDeleteConfirm()
     root.textFocusCount = 0
     root.controller.hide()
@@ -216,6 +299,7 @@ Panel {
     root.activeTab = next
     root._clearStatus()
     if (next === "new" && root.opened) keyCatcher.forceActiveFocus()
+    if (next === "export") root._syncSettingsFields(true)
     if (next === "overview" && root.service && root.service.scheduleStatsRefresh) {
       root.service.scheduleStatsRefresh()
     }
@@ -530,6 +614,7 @@ Panel {
       return
     }
 
+    root.saveExportFields()
     root._clearStatus()
     var started = root.service.exportPdf(function(ok, message) {
       if (!root.alive) return
@@ -544,6 +629,14 @@ Panel {
 
   onServiceChanged: {
     root._clearStatus()
+    if (root.service && root.service.settingsReady) root._syncSettingsFields(false)
+  }
+
+  Connections {
+    target: root.service
+    function onSettingsReadyChanged() {
+      if (root.service && root.service.settingsReady) root._syncSettingsFields(false)
+    }
   }
 
   Component.onDestruction: root.alive = false
@@ -917,6 +1010,31 @@ Panel {
           }
         }
       }
+    }
+  }
+
+  component LabeledField: ColumnLayout {
+    id: field
+    property string label: ""
+    property string fieldName: ""
+    property string value: ""
+    property string placeholder: ""
+    spacing: Style.space(4)
+
+    Text {
+      text: field.label
+      color: root.secondaryForeground
+      font.family: root.contentFontFamily
+      font.pixelSize: Style.font.caption
+      font.bold: true
+    }
+
+    FormField {
+      Layout.fillWidth: true
+      value: field.value
+      placeholder: field.placeholder
+      onEdited: function(text) { root._setExportField(field.fieldName, text) }
+      onCommitted: function(text) { root._commitExportField(field.fieldName, text) }
     }
   }
 
@@ -1296,8 +1414,165 @@ Panel {
 
           Text {
             width: parent.width
-            text: "Cover details, fonts, editor and output are configured in ~/.local/state/eportfolio/settings.json. Use the gear button at the top right to open it."
+            text: "Cover details and output file. Values are saved automatically."
             color: root.secondaryForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.Wrap
+          }
+
+          LabeledField {
+            width: parent.width
+            label: "Name"
+            fieldName: "name"
+            value: root.exportName
+            placeholder: "Max Mustermann"
+          }
+
+          LabeledField {
+            width: parent.width
+            label: "School"
+            fieldName: "school"
+            value: root.exportSchool
+            placeholder: "School"
+          }
+
+          RowLayout {
+            width: parent.width
+            spacing: Style.space(8)
+
+            LabeledField {
+              Layout.fillWidth: true
+              label: "Year"
+              fieldName: "year"
+              value: root.exportYear
+              placeholder: "2026"
+            }
+
+            LabeledField {
+              Layout.fillWidth: true
+              label: "Class"
+              fieldName: "class"
+              value: root.exportClass
+              placeholder: "BG12"
+            }
+          }
+
+          LabeledField {
+            width: parent.width
+            label: "Subject"
+            fieldName: "subject"
+            value: root.exportSubject
+            placeholder: "Biology"
+          }
+
+          ColumnLayout {
+            width: parent.width
+            spacing: Style.space(4)
+
+            Text {
+              text: "Entry font"
+              color: root.secondaryForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(8)
+
+              TabButton {
+                Layout.fillWidth: true
+                label: "IBM Plex Mono"
+                active: root.exportFont === "IBM Plex Mono"
+                onClicked: root.setExportFont("IBM Plex Mono")
+              }
+
+              TabButton {
+                Layout.fillWidth: true
+                label: "Outfit"
+                active: root.exportFont === "Outfit"
+                onClicked: root.setExportFont("Outfit")
+              }
+
+              TabButton {
+                Layout.fillWidth: true
+                label: "Barlow Condensed"
+                active: root.exportFont === "Barlow Condensed"
+                onClicked: root.setExportFont("Barlow Condensed")
+              }
+            }
+          }
+
+          ColumnLayout {
+            width: parent.width
+            spacing: Style.space(4)
+
+            Text {
+              text: "Font size"
+              color: root.secondaryForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(8)
+
+              TabButton {
+                Layout.fillWidth: true
+                label: "90%"
+                active: root.exportFontSize === 90
+                onClicked: root.setExportFontSize(90)
+              }
+
+              TabButton {
+                Layout.fillWidth: true
+                label: "100%"
+                active: root.exportFontSize === 100
+                onClicked: root.setExportFontSize(100)
+              }
+
+              TabButton {
+                Layout.fillWidth: true
+                label: "110%"
+                active: root.exportFontSize === 110
+                onClicked: root.setExportFontSize(110)
+              }
+            }
+
+            Text {
+              Layout.fillWidth: true
+              text: "IBM Plex Mono is rendered at 85% of the selected size to stay narrower than Outfit."
+              color: root.tertiaryForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.Wrap
+            }
+          }
+
+          LabeledField {
+            width: parent.width
+            label: "Export folder"
+            fieldName: "destination"
+            value: root.exportDestination
+            placeholder: "~/Documents/"
+          }
+
+          LabeledField {
+            width: parent.width
+            label: "File name"
+            fieldName: "filename"
+            value: root.exportFilename
+            placeholder: "ePortfolio-{date}.pdf"
+          }
+
+          Text {
+            width: parent.width
+            text: "Use {date} in the file name for today's date."
+            color: root.tertiaryForeground
             font.family: root.contentFontFamily
             font.pixelSize: Style.font.caption
             wrapMode: Text.Wrap
@@ -1311,6 +1586,24 @@ Panel {
             busy: root.exporting
             enabled: !root.exporting && !root.addingMedia && !root.writingFinalReview && root.serviceReady && root.settingsReady
             onClicked: root.exportPdf()
+          }
+
+          Text {
+            width: parent.width
+            text: "Settings: ~/.local/state/eportfolio/settings.json"
+            color: root.tertiaryForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+            elide: Text.ElideMiddle
+          }
+
+          Text {
+            width: parent.width
+            text: "Tags: ~/.local/state/eportfolio/tags.json · Final review: entries/final-review.md"
+            color: root.tertiaryForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+            elide: Text.ElideMiddle
           }
         }
 
