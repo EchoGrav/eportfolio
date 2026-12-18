@@ -105,7 +105,7 @@ omarchy-shell shell rescanPlugins
 ## Usage
 
 Click the ePortfolio icon to open the panel. The panel has three tabs:
-`New / Add`, `Export` and `Overview`. The list
+`New / Add`, `Overview` and `Export`. The list
 icon opens all entries together, the tags button edits tags, the settings
 button opens the settings file and the folder button opens the entries folder
 in the default file manager. Buttons that open an editor or file chooser close
@@ -113,7 +113,8 @@ the panel first, then hand over to the external window.
 
 ### New / Add
 
-The date fields default to today. `Create & open` creates
+The date fields default to today. With no field focused, Tab selects `Day`
+(Shift+Tab selects `Year`). `Create & open` creates
 `~/.local/state/eportfolio/entries/YYYY-MM-DD.md` if it does not exist and
 opens it with `omawrite`. Pressing Enter in any date field does the same;
 Shift+Enter runs `Add media` for that date. New files start with a date

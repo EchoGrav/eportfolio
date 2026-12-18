@@ -289,6 +289,7 @@ Panel {
     if (next === root.activeTab) return
     root.activeTab = next
     root._clearStatus()
+    if (next === "new" && root.opened) keyCatcher.forceActiveFocus()
     if (next === "export") root._syncSettingsFields(true)
     if (next === "overview" && root.service && root.service.scheduleStatsRefresh) {
       root.service.scheduleStatsRefresh()
@@ -686,6 +687,10 @@ Panel {
     signal accepted()
     signal shiftAccepted()
 
+    function focusInput() {
+      if (!field.readOnly) input.forceActiveFocus()
+    }
+
     onValueChanged: {
       if (!input) return
       if (!input.activeFocus && input.text !== field.value) input.text = field.value
@@ -1042,6 +1047,11 @@ Panel {
       anchors.fill: parent
       blocked: root.textFocusCount > 0 || root.deleteConfirmOpen
       onCloseRequested: root.close()
+      onTabRequested: function(direction) {
+        if (root.activeTab !== "new" || root.textFocusCount > 0 || root.busy || root.deleteConfirmOpen) return
+        if (direction > 0) dayField.focusInput()
+        else yearField.focusInput()
+      }
     }
 
     Flickable {
@@ -1152,16 +1162,16 @@ Panel {
 
           TabButton {
             Layout.fillWidth: true
-            label: "Export"
-            active: root.activeTab === "export"
-            onClicked: root.setTab("export")
+            label: "Overview"
+            active: root.activeTab === "overview"
+            onClicked: root.setTab("overview")
           }
 
           TabButton {
             Layout.fillWidth: true
-            label: "Overview"
-            active: root.activeTab === "overview"
-            onClicked: root.setTab("overview")
+            label: "Export"
+            active: root.activeTab === "export"
+            onClicked: root.setTab("export")
           }
         }
 
@@ -1262,6 +1272,7 @@ Panel {
               }
 
               FormField {
+                id: dayField
                 Layout.fillWidth: true
                 value: root.dayText
                 placeholder: "DD"
@@ -1318,6 +1329,7 @@ Panel {
               }
 
               FormField {
+                id: yearField
                 Layout.fillWidth: true
                 value: root.yearText
                 placeholder: "YYYY"
