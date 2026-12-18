@@ -49,6 +49,7 @@ Panel {
   property string exportSubject: ""
   property string exportFont: "IBM Plex Mono"
   property int exportFontSize: 100
+  property string editor: "omawrite"
   property string exportDestination: "~/Documents/"
   property string exportFilename: "ePortfolio-{date}.pdf"
   property bool settingsFieldsLoaded: false
@@ -211,6 +212,7 @@ Panel {
     root.exportFont = String(settings.entryFont || "IBM Plex Mono")
     var fontSize = Number(settings.entryFontSize)
     root.exportFontSize = fontSize === 90 || fontSize === 100 || fontSize === 110 ? fontSize : 100
+    root.editor = String(settings.editor || "") === "typora" ? "typora" : "omawrite"
     root.exportDestination = String(settings.destination || "~/Documents/")
     root.exportFilename = String(settings.filename || "ePortfolio-{date}.pdf")
     root.settingsFieldsLoaded = true
@@ -238,6 +240,7 @@ Panel {
       },
       entryFont: root.exportFont,
       entryFontSize: root.exportFontSize,
+      editor: root.editor,
       destination: root.exportDestination,
       filename: root.exportFilename
     })
@@ -258,6 +261,13 @@ Panel {
     if (value !== 90 && value !== 100 && value !== 110) value = 100
     if (root.exportFontSize === value) return
     root.exportFontSize = value
+    root.saveExportFields()
+  }
+
+  function setEditor(editor) {
+    var value = String(editor || "") === "typora" ? "typora" : "omawrite"
+    if (root.editor === value) return
+    root.editor = value
     root.saveExportFields()
   }
 
@@ -1584,6 +1594,58 @@ Panel {
             busy: root.exporting
             enabled: !root.exporting && !root.addingMedia && !root.writingFinalReview && root.serviceReady && root.settingsReady
             onClicked: root.exportPdf()
+          }
+
+          Rectangle {
+            width: parent.width
+            height: 1
+            color: Qt.alpha(root.contentForeground, 0.10)
+          }
+
+          Text {
+            width: parent.width
+            text: "Settings"
+            color: root.contentForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.body
+            font.bold: true
+          }
+
+          Text {
+            width: parent.width
+            text: "Default editor"
+            color: root.secondaryForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+            font.bold: true
+          }
+
+          Text {
+            width: parent.width
+            text: "Used when opening entries, all entries and the final review."
+            color: root.secondaryForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.Wrap
+          }
+
+          RowLayout {
+            width: parent.width
+            spacing: Style.space(8)
+
+            TabButton {
+              Layout.fillWidth: true
+              label: "Omawrite"
+              active: root.editor === "omawrite"
+              onClicked: root.setEditor("omawrite")
+            }
+
+            TabButton {
+              Layout.fillWidth: true
+              label: "Typora"
+              active: root.editor === "typora"
+              onClicked: root.setEditor("typora")
+            }
           }
 
           Text {

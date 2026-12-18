@@ -25,7 +25,7 @@ current Arch/Omarchy package versions at the time of writing.
 | Qt | `6.12.1` (`qt6-base 6.12.1-1`, `qt6-declarative 6.12.1-1`) | Yes | Qt Quick, layouts and dialogs |
 | Quickshell | `0.3.2-1` (`quickshell`) | Yes | `Quickshell`, `Quickshell.Io`, `Quickshell.Hyprland` |
 | Hyprland | `0.57.2-2` (`hyprland`), including `hyprctl` | Yes | Floating/centered media picker |
-| omawrite | `omawrite` | Yes | Create and open Markdown entries |
+| omawrite | `omawrite` | Yes | Default Markdown editor (or select Typora) |
 | xdg-utils | `1.2.1-2`, including `xdg-open` | Yes, via `chromium` | Open the settings JSON |
 | xdg-desktop-portal | `1.22.1-2` | Yes | Portal service for the file chooser |
 | xdg-desktop-portal-gtk | `1.15.3-2` | Yes | Native media file chooser |
@@ -116,7 +116,8 @@ the panel first, then hand over to the external window.
 The date fields default to today. With no field focused, Tab selects `Day`
 (Shift+Tab selects `Year`). `Create & open` creates
 `~/.local/state/eportfolio/entries/YYYY-MM-DD.md` if it does not exist and
-opens it with `omawrite`. Pressing Enter in any date field does the same;
+opens it with the configured editor (`omawrite` by default). Pressing Enter in
+any date field does the same;
 Shift+Enter runs `Add media` for that date. New files start with a date
 heading, the configured tag checklists and the entry body:
 
@@ -198,7 +199,8 @@ dated entry into:
 ```
 
 Opening it first synchronizes the latest individual files into the combined
-file and then opens it with `omawrite`. Entries are separated by `---`:
+file and then opens it with the configured editor. Entries are separated by
+`---`:
 
 ```markdown
 # ePortfolio - All entries
@@ -255,13 +257,14 @@ as a file header and preserved. The sync state is stored in
 
 ### Export
 
-The `Export` tab edits the cover fields and output settings:
+The `Export` tab edits the cover fields, output settings and default editor:
 
 - name, school, year, class, subject
 - entry font: `IBM Plex Mono` (default), `Outfit` or `Barlow Condensed`
 - font size, `90%`, `100%` (default) or `110%`
 - export folder, default `~/Documents/`
 - file name, default `ePortfolio-{date}.pdf`
+- default editor: `Omawrite` (default) or `Typora`
 
 Cover fields are optional. Empty fields are omitted from the rendered cover.
 The student name is title-cased and the subject is aligned with the
@@ -273,7 +276,8 @@ with the export day as `YYYY-MM-DD`; `.pdf` is appended if the name has no PDF
 suffix.
 
 `Write Final Review` creates `entries/final-review.md` if needed and opens it
-with `omawrite`. Its content is appended after all dated entries when exporting.
+with the configured editor. Its content is appended after all dated entries
+when exporting.
 
 The exporter reads every valid `entries/YYYY-MM-DD.md` file and every valid
 media date folder. Dates are sorted ascending. Text pages come first for each
@@ -336,6 +340,7 @@ The settings format is:
   },
   "entryFont": "IBM Plex Mono",
   "entryFontSize": 100,
+  "editor": "omawrite",
   "destination": "~/Documents/",
   "filename": "ePortfolio-{date}.pdf"
 }
@@ -343,7 +348,10 @@ The settings format is:
 
 `entryFont` accepts `IBM Plex Mono`, `Outfit` or `Barlow Condensed`; any other
 value falls back to `IBM Plex Mono`. `entryFontSize` accepts `90`, `100` or
-`110` (percent); any other value falls back to `100`. `conf/settings.json` in
+`110` (percent); any other value falls back to `100`. `editor` accepts
+`omawrite` or `typora`; any other value falls back to `omawrite`. It is used
+for opening entries, the combined entries file and the final review.
+`conf/settings.json` in
 the plugin directory is only the initial default copied to the state directory
 on first use. `destination` is expanded with `~`; if it is missing or not
 writable, export falls back to `~/Documents/`.

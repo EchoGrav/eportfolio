@@ -156,6 +156,11 @@ Item {
     return percent === 90 || percent === 100 || percent === 110 ? percent : 100
   }
 
+  function _normalizeEditor(value) {
+    var token = String(value || "").trim().toLowerCase()
+    return token === "typora" ? "typora" : "omawrite"
+  }
+
   function _normalizeSettings(raw) {
     var source = raw && typeof raw === "object" ? raw : {}
     var cover = source.cover && typeof source.cover === "object" ? source.cover : {}
@@ -171,6 +176,7 @@ Item {
       },
       entryFont: root._normalizeEntryFont(fontValue),
       entryFontSize: root._normalizeEntryFontSize(source.entryFontSize),
+      editor: root._normalizeEditor(source.editor),
       destination: root._stringValue(source.destination, "~/Documents/"),
       filename: root._stringValue(source.filename, "ePortfolio-{date}.pdf")
     }
@@ -212,6 +218,14 @@ Item {
       settingsFile.setText(JSON.stringify(root.settings, null, 2) + "\n")
       root.scheduleStatsRefresh()
     }
+  }
+
+  function _editorCommand() {
+    return root._normalizeEditor(root.settings ? root.settings.editor : "")
+  }
+
+  function _launchEditor(path) {
+    return Quickshell.execDetached([root._editorCommand(), String(path || "")])
   }
 
   function saveSettings(values) {
@@ -905,9 +919,9 @@ Item {
         return
       }
 
-      var launched = Quickshell.execDetached(["omawrite", root._entryPath])
+      var launched = root._launchEditor(root._entryPath)
       if (launched === false) {
-        root._finishEntry(false, "omawrite was not found")
+        root._finishEntry(false, root._editorCommand() + " was not found")
         return
       }
       root._finishEntry(true, root._entryPath)
@@ -928,9 +942,9 @@ Item {
         return
       }
 
-      var launched = Quickshell.execDetached(["omawrite", root.allEntriesPath])
+      var launched = root._launchEditor(root.allEntriesPath)
       if (launched === false) {
-        root._finishAllEntries(false, "omawrite was not found")
+        root._finishAllEntries(false, root._editorCommand() + " was not found")
         return
       }
       root._finishAllEntries(true, root.allEntriesPath)
@@ -1006,9 +1020,9 @@ Item {
         return
       }
 
-      var launched = Quickshell.execDetached(["omawrite", root.finalReviewPath])
+      var launched = root._launchEditor(root.finalReviewPath)
       if (launched === false) {
-        root._finishFinalReview(false, "omawrite was not found")
+        root._finishFinalReview(false, root._editorCommand() + " was not found")
         return
       }
       root._finishFinalReview(true, root.finalReviewPath)
