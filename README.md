@@ -264,7 +264,7 @@ The `Export` tab edits the cover fields, output settings and default editor:
 - font size, `90%`, `100%` (default) or `110%`
 - export folder, default `~/Documents/`
 - file name, default `ePortfolio-{date}.pdf`
-- default editor: `Omawrite` (default), `Typora`, `Neovim` or a custom command
+- default editor: enter an app or command (default `omawrite`, e.g. `typora`, `nvim` or `code --wait`)
 
 Cover fields are optional. Empty fields are omitted from the rendered cover.
 The student name is title-cased and the subject is aligned with the
@@ -349,14 +349,13 @@ The settings format is:
 `entryFont` accepts `IBM Plex Mono`, `Outfit` or `Barlow Condensed`; any other
 value falls back to `IBM Plex Mono`. `entryFontSize` accepts `90`, `100` or
 `110` (percent); any other value falls back to `100`. `editor` defaults to
-`omawrite` and also accepts `typora`, `nvim` (or `neovim`), or any executable
-command with optional space-separated arguments, such as
-`code --wait`. Empty or invalid values fall back to `omawrite`. Neovim and other
-known terminal editors (`nvim`, `neovim`, `vim`, `vi`, `nano`, `micro`, `helix`,
-`hx`) open through `omarchy-launch-tui`; other commands are executed directly
-with the file path appended. Paths containing spaces are not supported in the
-command field. It is used for opening entries, the combined entries file and
-the final review.
+`omawrite`; enter an app or executable command, optionally with space-separated
+arguments, such as `typora`, `nvim` or `code --wait`. Empty or invalid values
+fall back to `omawrite`. Neovim and other known terminal editors (`nvim`,
+`neovim`, `vim`, `vi`, `nano`, `micro`, `helix`, `hx`) open through
+`omarchy-launch-tui`; other commands are executed directly with the file path
+appended. Paths containing spaces are not supported in the editor field. It is
+used for opening entries, the combined entries file and the final review.
 `conf/settings.json` in
 the plugin directory is only the initial default copied to the state directory
 on first use. `destination` is expanded with `~`; if it is missing or not

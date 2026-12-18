@@ -50,7 +50,6 @@ Panel {
   property string exportFont: "IBM Plex Mono"
   property int exportFontSize: 100
   property string editor: "omawrite"
-  readonly property string selectedEditor: root._normalizeEditor(root.editor)
   property string exportDestination: "~/Documents/"
   property string exportFilename: "ePortfolio-{date}.pdf"
   property bool settingsFieldsLoaded: false
@@ -272,14 +271,6 @@ Panel {
     if (value !== 90 && value !== 100 && value !== 110) value = 100
     if (root.exportFontSize === value) return
     root.exportFontSize = value
-    root.saveExportFields()
-  }
-
-  function setEditor(editor) {
-    var value = root._normalizeEditor(editor)
-    if (root.opened) keyCatcher.forceActiveFocus()
-    if (root.editor === value) return
-    root.editor = value
     root.saveExportFields()
   }
 
@@ -1642,35 +1633,9 @@ Panel {
             wrapMode: Text.Wrap
           }
 
-          RowLayout {
-            width: parent.width
-            spacing: Style.space(8)
-
-            TabButton {
-              Layout.fillWidth: true
-              label: "Omawrite"
-              active: root.selectedEditor === "omawrite"
-              onClicked: root.setEditor("omawrite")
-            }
-
-            TabButton {
-              Layout.fillWidth: true
-              label: "Typora"
-              active: root.selectedEditor === "typora"
-              onClicked: root.setEditor("typora")
-            }
-
-            TabButton {
-              Layout.fillWidth: true
-              label: "Neovim"
-              active: root.selectedEditor === "nvim"
-              onClicked: root.setEditor("nvim")
-            }
-          }
-
           LabeledField {
             width: parent.width
-            label: "Editor command"
+            label: "App"
             fieldName: "editor"
             value: root.editor
             placeholder: "omawrite, typora, nvim or /path/to/editor"
@@ -1678,7 +1643,7 @@ Panel {
 
           Text {
             width: parent.width
-            text: "Neovim opens in a terminal window. Other commands run directly with the file path; optional arguments are separated by spaces."
+            text: "Enter an app or command, optionally with arguments separated by spaces. Neovim and other terminal editors open in a terminal window."
             color: root.tertiaryForeground
             font.family: root.contentFontFamily
             font.pixelSize: Style.font.caption
