@@ -38,6 +38,10 @@ Panel {
   property string mediaReturnDay: ""
   property string mediaReturnMonth: ""
   property string mediaReturnYear: ""
+  property bool deleteConfirmOpen: false
+  property string pendingDeleteKind: ""
+  property string pendingDeleteDate: ""
+  property string pendingDeleteName: ""
   property string exportName: ""
   property string exportSchool: ""
   property string exportYear: ""
@@ -54,7 +58,7 @@ Panel {
   readonly property color tertiaryForeground: Qt.darker(contentForeground, 1.45)
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property int panelWidth: Style.space(430)
-  readonly property int maxPanelHeight: Style.space(root.activeTab === "export" ? 1100 : 560)
+  readonly property int maxPanelHeight: Style.space(root.activeTab === "export" || root.activeTab === "overview" ? 1100 : 560)
   readonly property bool serviceReady: root.service && root.service.ready === true
   readonly property bool settingsReady: root.service && root.service.settingsReady === true
   readonly property bool exporting: root.service && root.service.exporting === true
@@ -66,12 +70,88 @@ Panel {
   readonly property var missingDependencies: root.service ? (root.service.missingDependencies || []) : []
   readonly property var stats: root.service && root.service.stats ? root.service.stats : ({})
   readonly property bool statsReady: root.service && root.service.statsReady === true
+  readonly property bool deletingPortfolioItem: root.service && root.service.deletingPortfolioItem === true
+  readonly property var portfolioEntries: Array.isArray(root.stats.entries) ? root.stats.entries : []
+  readonly property string deleteConfirmMessage: {
+    if (root.pendingDeleteKind === "entry") {
+      return "Delete entry " + EntryDate.formatKey(root.pendingDeleteDate) + "? Attachments are kept."
+    }
+    if (root.pendingDeleteKind === "media") {
+      return "Delete attachment " + root.pendingDeleteName + " from " + EntryDate.formatKey(root.pendingDeleteDate) + "?"
+    }
+    return ""
+  }
 
   function _statValue(value, available) {
     if (!available) return "—"
     var number = Number(value)
     if (isNaN(number)) return "—"
     return String(Math.max(0, Math.round(number)))
+  }
+
+  function _resetDeleteConfirm() {
+    root.deleteConfirmOpen = false
+    root.pendingDeleteKind = ""
+    root.pendingDeleteDate = ""
+    root.pendingDeleteName = ""
+  }
+
+  function requestDeleteEntry(dateKey) {
+    if (root.busy || root.deletingPortfolioItem || !root.serviceReady) return
+    if (!EntryDate.isValidKey(dateKey)) return
+    root.pendingDeleteKind = "entry"
+    root.pendingDeleteDate = String(dateKey)
+    root.pendingDeleteName = ""
+    root.deleteConfirmOpen = true
+  }
+
+  function requestDeleteMedia(dateKey, name) {
+    if (root.busy || root.deletingPortfolioItem || !root.serviceReady) return
+    if (!EntryDate.isValidKey(dateKey)) return
+    var value = String(name || "")
+    if (value === "") return
+    root.pendingDeleteKind = "media"
+    root.pendingDeleteDate = String(dateKey)
+    root.pendingDeleteName = value
+    root.deleteConfirmOpen = true
+  }
+
+  function cancelDelete() {
+    root._resetDeleteConfirm()
+    if (root.opened) keyCatcher.forceActiveFocus()
+  }
+
+  function confirmDelete() {
+    if (!root.deleteConfirmOpen) return
+    var kind = root.pendingDeleteKind
+    var dateKey = root.pendingDeleteDate
+    var name = root.pendingDeleteName
+    root._resetDeleteConfirm()
+    if (!root.service || !root.serviceReady) {
+      root._setStatus("Service is not ready.", true)
+      return
+    }
+    if (kind === "entry" && typeof root.service.deleteEntry !== "function") {
+      root._setStatus("Deleting entries is not available.", true)
+      return
+    }
+    if (kind === "media" && typeof root.service.deleteMedia !== "function") {
+      root._setStatus("Deleting attachments is not available.", true)
+      return
+    }
+
+    root._clearStatus()
+    root._setStatus("Deleting ...", false)
+    var callback = function(ok, message) {
+      if (!root.alive) return
+      root._setStatus(String(message || (ok ? "Deleted." : "The item could not be deleted.")), !ok)
+    }
+    var started = kind === "entry"
+      ? root.service.deleteEntry(dateKey, callback)
+      : root.service.deleteMedia(dateKey, name, callback)
+    if (!started && root.statusText === "Deleting ...") {
+      root._setStatus(String(root.service.lastError || "The item could not be deleted."), true)
+    }
   }
 
   function noteTextFocus(active) {
@@ -182,6 +262,7 @@ Panel {
   function open() {
     root._resetDate()
     root._clearStatus()
+    root._resetDeleteConfirm()
     root.busy = false
     root.textFocusCount = 0
     root.activeTab = "new"
@@ -193,6 +274,7 @@ Panel {
 
   function close() {
     root.saveExportFields()
+    root._resetDeleteConfirm()
     root.textFocusCount = 0
     root.controller.hide()
   }
@@ -208,6 +290,9 @@ Panel {
     root.activeTab = next
     root._clearStatus()
     if (next === "export") root._syncSettingsFields(true)
+    if (next === "overview" && root.service && root.service.scheduleStatsRefresh) {
+      root.service.scheduleStatsRefresh()
+    }
   }
 
   function submitEntry() {
@@ -808,6 +893,114 @@ Panel {
     }
   }
 
+  component EntryCard: Rectangle {
+    id: card
+    property var entryData: ({})
+    readonly property string dateKey: String(card.entryData && card.entryData.date ? card.entryData.date : "")
+    readonly property bool hasEntry: card.entryData && card.entryData.hasEntry === true
+    readonly property var attachments: card.entryData && Array.isArray(card.entryData.attachments)
+      ? card.entryData.attachments
+      : []
+    readonly property int attachmentCount: card.attachments.length
+
+    width: parent ? parent.width : 0
+    height: entryCardCol.implicitHeight + Style.space(20)
+    radius: Style.cornerRadius
+    color: Qt.alpha(root.contentForeground, 0.03)
+    border.width: 1
+    border.color: Qt.alpha(root.contentForeground, 0.09)
+
+    ColumnLayout {
+      id: entryCardCol
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      anchors.leftMargin: Style.space(10)
+      anchors.rightMargin: Style.space(10)
+      spacing: Style.space(5)
+
+      RowLayout {
+        Layout.fillWidth: true
+        spacing: Style.space(6)
+
+        ColumnLayout {
+          Layout.fillWidth: true
+          spacing: Style.space(1)
+
+          Text {
+            Layout.fillWidth: true
+            text: EntryDate.formatKey(card.dateKey) || card.dateKey
+            color: root.contentForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.bodySmall
+            font.bold: true
+            elide: Text.ElideRight
+          }
+
+          Text {
+            Layout.fillWidth: true
+            text: (card.hasEntry ? "" : "No entry · ") + (card.attachmentCount === 1 ? "1 attachment" : card.attachmentCount + " attachments")
+            color: root.tertiaryForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+            elide: Text.ElideRight
+          }
+        }
+
+        PanelActionButton {
+          visible: card.hasEntry
+          enabled: root.serviceReady && !root.deletingPortfolioItem
+          Layout.alignment: Qt.AlignVCenter
+          iconText: "\uF00D"
+          tooltipText: "Delete entry " + (EntryDate.formatKey(card.dateKey) || card.dateKey)
+          size: Style.space(26)
+          foreground: root.secondaryForeground
+          hoverColor: Commons.Color.urgent
+          fontFamily: root.contentFontFamily
+          onClicked: root.requestDeleteEntry(card.dateKey)
+        }
+      }
+
+      Repeater {
+        model: card.attachments
+
+        delegate: RowLayout {
+          required property string modelData
+          Layout.fillWidth: true
+          spacing: Style.space(6)
+
+          Text {
+            text: "\uF0C6"
+            color: root.tertiaryForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+          }
+
+          Text {
+            Layout.fillWidth: true
+            text: modelData
+            color: root.secondaryForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+            elide: Text.ElideMiddle
+          }
+
+          PanelActionButton {
+            enabled: root.serviceReady && !root.deletingPortfolioItem
+            Layout.alignment: Qt.AlignVCenter
+            iconText: "\uF00D"
+            tooltipText: "Delete attachment " + modelData
+            size: Style.space(24)
+            foreground: root.secondaryForeground
+            hoverColor: Commons.Color.urgent
+            fontFamily: root.contentFontFamily
+            onClicked: root.requestDeleteMedia(card.dateKey, modelData)
+          }
+        }
+      }
+    }
+  }
+
   component LabeledField: ColumnLayout {
     id: field
     property string label: ""
@@ -847,7 +1040,7 @@ Panel {
     PanelKeyCatcher {
       id: keyCatcher
       anchors.fill: parent
-      blocked: root.textFocusCount > 0
+      blocked: root.textFocusCount > 0 || root.deleteConfirmOpen
       onCloseRequested: root.close()
     }
 
@@ -963,61 +1156,12 @@ Panel {
             active: root.activeTab === "export"
             onClicked: root.setTab("export")
           }
-        }
 
-        Rectangle {
-          width: parent.width
-          height: statsLayout.implicitHeight + Style.space(20)
-          radius: Style.cornerRadius
-          color: Qt.alpha(root.contentForeground, 0.03)
-          border.width: 1
-          border.color: Qt.alpha(root.contentForeground, 0.09)
-
-          ColumnLayout {
-            id: statsLayout
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.leftMargin: Style.space(10)
-            anchors.rightMargin: Style.space(10)
-            spacing: Style.space(7)
-
-            Text {
-              text: "Portfolio stats"
-              color: root.secondaryForeground
-              font.family: root.contentFontFamily
-              font.pixelSize: Style.font.caption
-              font.bold: true
-            }
-
-            RowLayout {
-              Layout.fillWidth: true
-              spacing: Style.space(4)
-
-              StatItem {
-                Layout.fillWidth: true
-                label: "Words"
-                value: root._statValue(root.stats.words, root.statsReady)
-              }
-
-              StatItem {
-                Layout.fillWidth: true
-                label: "Pages"
-                value: root._statValue(root.stats.pages, root.statsReady && root.stats.pagesAvailable !== false)
-              }
-
-              StatItem {
-                Layout.fillWidth: true
-                label: "Lines"
-                value: root._statValue(root.stats.lines, root.statsReady)
-              }
-
-              StatItem {
-                Layout.fillWidth: true
-                label: "Media"
-                value: root._statValue(root.stats.media, root.statsReady)
-              }
-            }
+          TabButton {
+            Layout.fillWidth: true
+            label: "Overview"
+            active: root.activeTab === "overview"
+            onClicked: root.setTab("overview")
           }
         }
 
@@ -1444,6 +1588,120 @@ Panel {
           }
         }
 
+        Column {
+          width: parent.width
+          spacing: Style.space(10)
+          visible: root.activeTab === "overview"
+
+          Rectangle {
+            width: parent.width
+            height: statsLayout.implicitHeight + Style.space(20)
+            radius: Style.cornerRadius
+            color: Qt.alpha(root.contentForeground, 0.03)
+            border.width: 1
+            border.color: Qt.alpha(root.contentForeground, 0.09)
+
+            ColumnLayout {
+              id: statsLayout
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              anchors.leftMargin: Style.space(10)
+              anchors.rightMargin: Style.space(10)
+              spacing: Style.space(7)
+
+              Text {
+                text: "Portfolio stats"
+                color: root.secondaryForeground
+                font.family: root.contentFontFamily
+                font.pixelSize: Style.font.caption
+                font.bold: true
+              }
+
+              RowLayout {
+                Layout.fillWidth: true
+                spacing: Style.space(4)
+
+                StatItem {
+                  Layout.fillWidth: true
+                  label: "Words"
+                  value: root._statValue(root.stats.words, root.statsReady)
+                }
+
+                StatItem {
+                  Layout.fillWidth: true
+                  label: "Pages"
+                  value: root._statValue(root.stats.pages, root.statsReady && root.stats.pagesAvailable !== false)
+                }
+
+                StatItem {
+                  Layout.fillWidth: true
+                  label: "Lines"
+                  value: root._statValue(root.stats.lines, root.statsReady)
+                }
+
+                StatItem {
+                  Layout.fillWidth: true
+                  label: "Media"
+                  value: root._statValue(root.stats.media, root.statsReady)
+                }
+              }
+            }
+          }
+
+          Text {
+            width: parent.width
+            text: "Entries and attachments"
+            color: root.contentForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.body
+            font.bold: true
+          }
+
+          Text {
+            width: parent.width
+            text: "Every dated entry with its attachments. Deleting asks for confirmation first."
+            color: root.secondaryForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.Wrap
+          }
+
+          Column {
+            id: portfolioList
+            width: parent.width
+            spacing: Style.space(8)
+
+            Repeater {
+              model: root.portfolioEntries
+
+              EntryCard {
+                entryData: modelData
+              }
+            }
+          }
+
+          Text {
+            width: parent.width
+            visible: root.statsReady && root.portfolioEntries.length === 0
+            text: "No entries or attachments yet."
+            color: root.tertiaryForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.Wrap
+          }
+
+          Text {
+            width: parent.width
+            visible: !root.statsReady
+            text: "Loading portfolio stats ..."
+            color: root.tertiaryForeground
+            font.family: root.contentFontFamily
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.Wrap
+          }
+        }
+
         Text {
           width: parent.width
           visible: root.statusText !== ""
@@ -1454,6 +1712,34 @@ Panel {
           wrapMode: Text.Wrap
         }
       }
+    }
+
+    ConfirmDialog {
+      id: deleteConfirm
+      anchors.fill: parent
+      z: 20
+      opened: root.deleteConfirmOpen
+      message: root.deleteConfirmMessage
+      cancelText: "Cancel"
+      confirmText: "OK"
+      background: Commons.Color.background
+      foreground: root.contentForeground
+      selectedText: Commons.Color.accent
+      fontFamily: root.contentFontFamily
+      onOpenedChanged: {
+        if (opened) {
+          selectedIndex = 1
+          forceActiveFocus()
+        } else if (root.opened) {
+          keyCatcher.forceActiveFocus()
+        }
+      }
+      Keys.onPressed: function(event) {
+        handleKey(event)
+        event.accepted = true
+      }
+      onCanceled: root.cancelDelete()
+      onConfirmed: root.confirmDelete()
     }
   }
 }

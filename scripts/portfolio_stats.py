@@ -45,21 +45,28 @@ def _plain_lines(text: str) -> list[str]:
     return lines
 
 
-def _count_media_files(media_dir: Path) -> int:
+def _scan_media_files(media_dir: Path) -> dict[str, list[str]]:
     if not media_dir.is_dir():
-        return 0
-    count = 0
-    for date_dir in media_dir.iterdir():
+        return {}
+    files: dict[str, list[str]] = {}
+    for date_dir in sorted(media_dir.iterdir(), key=lambda item: item.name):
         if not date_dir.is_dir() or date_dir.name.startswith("."):
             continue
         try:
             dt.date.fromisoformat(date_dir.name)
         except ValueError:
             continue
-        for path in date_dir.iterdir():
-            if path.is_file() and not path.name.startswith(".") and path.suffix.lower() in MEDIA_SUFFIXES:
-                count += 1
-    return count
+        names: list[str] = []
+        for path in sorted(date_dir.iterdir(), key=lambda item: item.name):
+            if (
+                path.is_file()
+                and not path.name.startswith(".")
+                and path.suffix.lower() in MEDIA_SUFFIXES
+            ):
+                names.append(path.name)
+        if names:
+            files[date_dir.name] = names
+    return files
 
 
 def _text_layout(entry_font: str, entry_font_size: int) -> tuple[float, float, int]:
@@ -98,13 +105,24 @@ def collect_stats(
         text_sources.append(final_review["text"])
     plain_lines = [line for text in text_sources for line in _plain_lines(text)]
 
-    media_count = _count_media_files(media_dir)
+    media_files = _scan_media_files(media_dir)
+    dates = sorted(set(entries_by_date) | set(media_files))
+    entry_list = [
+        {
+            "date": date_key,
+            "hasEntry": date_key in entries_by_date,
+            "attachmentCount": len(media_files.get(date_key, [])),
+            "attachments": media_files.get(date_key, []),
+        }
+        for date_key in dates
+    ]
     stats: dict[str, Any] = {
         "words": sum(len(line.split()) for line in plain_lines),
         "lines": len(plain_lines),
         "pages": None,
-        "media": media_count,
+        "media": sum(len(names) for names in media_files.values()),
         "pagesAvailable": False,
+        "entries": entry_list,
     }
 
     try:

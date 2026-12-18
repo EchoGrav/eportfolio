@@ -104,7 +104,8 @@ omarchy-shell shell rescanPlugins
 
 ## Usage
 
-Click the ePortfolio icon to open the panel. The panel has two tabs. The list
+Click the ePortfolio icon to open the panel. The panel has three tabs:
+`New / Add`, `Export` and `Overview`. The list
 icon opens all entries together, the tags button edits tags, the settings
 button opens the settings file and the folder button opens the entries folder
 in the default file manager. Buttons that open an editor or file chooser close
@@ -151,9 +152,15 @@ images and PDFs are copied to:
 The date used is the one selected when the chooser was opened. Original file
 names are preserved. Unsupported file types are rejected before copying.
 
-### Portfolio stats
+Before the chooser maps, the plugin installs a Hyprland window rule for the
+picker title and portal class, so it opens floating and centered at `875x600`
+from the first frame. A post-map fallback enforces the same geometry if the
+pre-map rule cannot be applied. After accepting or cancelling, the ePortfolio
+panel reopens on the previous tab and date.
 
-The top of the panel shows `Words`, `Pages`, `Lines` and `Media` for all valid
+### Overview
+
+The `Overview` tab shows `Words`, `Pages`, `Lines` and `Media` for all valid
 dated entries and the final review:
 
 - `Words` counts the text words in entry bodies, excluding Markdown formatting
@@ -165,15 +172,20 @@ dated entries and the final review:
 - `Media` counts supported image and PDF attachment files in valid media date
   folders.
 
-Counts refresh when the panel opens and after media, settings, dependency or
-combined-entry sync changes. If the PDF layout dependencies are unavailable,
-`Pages` shows `—` while the other counts remain available.
+Below the stats, every dated entry is listed with its attachment count and its
+attachments. Dates that only have attachments are listed too. Each entry and
+each attachment has an X button. Clicking it opens a confirmation dialog; `OK`
+confirms the deletion and `Cancel` keeps the item.
 
-Before the chooser maps, the plugin installs a Hyprland window rule for the
-picker title and portal class, so it opens floating and centered at `875x600`
-from the first frame. A post-map fallback enforces the same geometry if the
-pre-map rule cannot be applied. After accepting or cancelling, the ePortfolio
-panel reopens on the previous tab and date.
+Deleting an entry removes its `entries/YYYY-MM-DD.md` file, its section in
+`entries/all-entries.md` and its sync state entry, while its attachments stay
+and remain listed under that date. Deleting an attachment removes only that
+file; the date folder is removed if it becomes empty.
+
+Stats and the list refresh when the panel opens and after media, settings,
+dependency, deletion or combined-entry sync changes. If the PDF layout
+dependencies are unavailable, `Pages` shows `—` while the other counts remain
+available.
 
 ### Edit all entries
 
@@ -230,8 +242,10 @@ Removing a dated section does not delete its standalone entry. The entry is
 preserved and restored into the combined file the next time it is opened. This
 also protects entries when the combined file is only partially saved or a date
 heading is temporarily malformed. Entry files are never deleted automatically.
-To remove an entry permanently, delete both its dated file and its section while
-the combined file is closed. Attached media folders are left untouched. If the
+To remove an entry permanently, use its X button in the `Overview` tab and
+confirm with `OK`; this removes the dated file, its combined section and its
+sync state, while attached media stays untouched. You can also delete both the
+dated file and its section manually while the combined file is closed. If the
 combined file is missing or empty, individual entries are kept and the combined
 file is regenerated. If the same entry changed in both places before a sync, the
 more recently modified file wins. Text before the first entry heading is treated

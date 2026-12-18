@@ -42,6 +42,7 @@ Item {
   readonly property string checkDependenciesScriptPath: pluginDir + "/scripts/check_dependencies.py"
   readonly property string installDependenciesScriptPath: pluginDir + "/scripts/install_dependencies.sh"
   readonly property string statsScriptPath: pluginDir + "/scripts/portfolio_stats.py"
+  readonly property string deleteScriptPath: pluginDir + "/scripts/delete_portfolio_item.py"
 
   property bool initializing: true
   property bool ready: false
@@ -60,11 +61,15 @@ Item {
   property bool installingDependencies: false
   property var missingDependencies: []
   readonly property bool dependenciesMissing: missingDependencies.length > 0
-  property var stats: ({ words: 0, pages: 0, lines: 0, media: 0, pagesAvailable: false })
+  property var stats: ({ words: 0, pages: 0, lines: 0, media: 0, pagesAvailable: false, entries: [] })
   property bool statsReady: false
   property bool statsLoading: false
   property bool statsRefreshPending: false
   property string statsError: ""
+  property bool deletingPortfolioItem: false
+  property string deletingKind: ""
+  property string deletingDate: ""
+  property string deletingName: ""
   property string lastError: ""
 
   readonly property var mediaSuffixes: [
@@ -85,6 +90,7 @@ Item {
   property var _finalReviewCallback: null
   property var _exportCallback: null
   property var _mediaCallback: null
+  property var _deleteCallback: null
   property var _mediaFiles: []
   property string _mediaDateKey: ""
 
@@ -406,15 +412,105 @@ Item {
     }
 
     var pagesAvailable = parsed.pages !== null && parsed.pages !== undefined && !isNaN(Number(parsed.pages))
+    var entries = []
+    var rawEntries = Array.isArray(parsed.entries) ? parsed.entries : []
+    for (var index = 0; index < rawEntries.length; index++) {
+      var rawEntry = rawEntries[index]
+      if (!rawEntry || typeof rawEntry !== "object") continue
+      var dateKey = typeof rawEntry.date === "string" ? rawEntry.date : ""
+      if (!EntryDate.isValidKey(dateKey)) continue
+      var attachments = []
+      var rawAttachments = Array.isArray(rawEntry.attachments) ? rawEntry.attachments : []
+      for (var attachmentIndex = 0; attachmentIndex < rawAttachments.length; attachmentIndex++) {
+        var attachment = rawAttachments[attachmentIndex]
+        if (typeof attachment === "string" && attachment !== "") attachments.push(attachment)
+      }
+      entries.push({
+        date: dateKey,
+        hasEntry: rawEntry.hasEntry === true,
+        attachmentCount: attachments.length,
+        attachments: attachments
+      })
+    }
+
     root.stats = {
       words: Math.max(0, Math.floor(Number(parsed.words) || 0)),
       pages: pagesAvailable ? Math.max(0, Math.floor(Number(parsed.pages))) : 0,
       lines: Math.max(0, Math.floor(Number(parsed.lines) || 0)),
       media: Math.max(0, Math.floor(Number(parsed.media) || 0)),
-      pagesAvailable: pagesAvailable
+      pagesAvailable: pagesAvailable,
+      entries: entries
     }
     root.statsReady = true
     root.statsError = ""
+  }
+
+  function _finishDelete(ok, message) {
+    var callback = root._deleteCallback
+    root._deleteCallback = null
+    root.deletingPortfolioItem = false
+    root.deletingKind = ""
+    root.deletingDate = ""
+    root.deletingName = ""
+    if (!ok) root.lastError = String(message || "The item could not be deleted")
+    if (ok) root.refreshStats()
+    if (callback) callback(ok, message)
+  }
+
+  function _startDelete(kind, dateKey, name, callback) {
+    if (root.deletingPortfolioItem) {
+      root.lastError = "Another deletion is already running"
+      if (callback) callback(false, root.lastError)
+      return false
+    }
+    if (!root.ready) {
+      root.lastError = "The portfolio state is not ready"
+      if (callback) callback(false, root.lastError)
+      return false
+    }
+    if (!EntryDate.isValidKey(dateKey)) {
+      root.lastError = "Invalid entry date"
+      if (callback) callback(false, root.lastError)
+      return false
+    }
+    var itemName = String(name || "")
+    if (kind === "media") {
+      if (itemName === "" || itemName.indexOf("/") !== -1 || itemName === "." || itemName === "..") {
+        root.lastError = "Invalid attachment name"
+        if (callback) callback(false, root.lastError)
+        return false
+      }
+    } else {
+      itemName = ""
+    }
+
+    root.deletingPortfolioItem = true
+    root.deletingKind = kind
+    root.deletingDate = dateKey
+    root.deletingName = itemName
+    root._deleteCallback = callback
+    root.lastError = ""
+    deleteProcess.command = [
+      "sh", "-c",
+      'command -v python3 >/dev/null 2>&1 || { echo "python3 was not found" >&2; exit 127; }; exec python3 "$1" --state-dir "$2" --tags "$3" --kind "$4" --date "$5" "--name=$6"',
+      "eportfolio-delete",
+      root.deleteScriptPath,
+      root.stateDir,
+      root.tagsPath,
+      kind,
+      dateKey,
+      itemName
+    ]
+    deleteProcess.running = true
+    return true
+  }
+
+  function deleteEntry(dateKey, callback) {
+    return root._startDelete("entry", dateKey, "", callback)
+  }
+
+  function deleteMedia(dateKey, name, callback) {
+    return root._startDelete("media", dateKey, name, callback)
   }
 
   function checkDependencies() {
@@ -768,6 +864,23 @@ Item {
         root.statsRefreshPending = false
         Qt.callLater(root.refreshStats)
       }
+    }
+  }
+
+  Process {
+    id: deleteProcess
+    running: false
+    stderr: StdioCollector {
+      id: deleteStderr
+      waitForEnd: true
+    }
+    onExited: function(exitCode) {
+      if (exitCode !== 0) {
+        var errorText = String(deleteStderr.text || "").trim()
+        root._finishDelete(false, errorText || "The item could not be deleted")
+        return
+      }
+      root._finishDelete(true, root.deletingKind === "entry" ? "Entry deleted" : "Attachment deleted")
     }
   }
 
