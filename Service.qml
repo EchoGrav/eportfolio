@@ -398,6 +398,13 @@ Item {
     return true
   }
 
+  function _arrayFrom(value) {
+    if (!value || typeof value.length !== "number" || typeof value === "string") return []
+    var out = []
+    for (var index = 0; index < value.length; index++) out.push(value[index])
+    return out
+  }
+
   function _applyStats(text) {
     var parsed = null
     try {
@@ -413,14 +420,14 @@ Item {
 
     var pagesAvailable = parsed.pages !== null && parsed.pages !== undefined && !isNaN(Number(parsed.pages))
     var entries = []
-    var rawEntries = Array.isArray(parsed.entries) ? parsed.entries : []
+    var rawEntries = root._arrayFrom(parsed.entries)
     for (var index = 0; index < rawEntries.length; index++) {
       var rawEntry = rawEntries[index]
       if (!rawEntry || typeof rawEntry !== "object") continue
       var dateKey = typeof rawEntry.date === "string" ? rawEntry.date : ""
       if (!EntryDate.isValidKey(dateKey)) continue
       var attachments = []
-      var rawAttachments = Array.isArray(rawEntry.attachments) ? rawEntry.attachments : []
+      var rawAttachments = root._arrayFrom(rawEntry.attachments)
       for (var attachmentIndex = 0; attachmentIndex < rawAttachments.length; attachmentIndex++) {
         var attachment = rawAttachments[attachmentIndex]
         if (typeof attachment === "string" && attachment !== "") attachments.push(attachment)

@@ -71,7 +71,7 @@ Panel {
   readonly property var stats: root.service && root.service.stats ? root.service.stats : ({})
   readonly property bool statsReady: root.service && root.service.statsReady === true
   readonly property bool deletingPortfolioItem: root.service && root.service.deletingPortfolioItem === true
-  readonly property var portfolioEntries: Array.isArray(root.stats.entries) ? root.stats.entries : []
+  readonly property var portfolioEntries: root._arrayFrom(root.stats.entries)
   readonly property string deleteConfirmMessage: {
     if (root.pendingDeleteKind === "entry") {
       return "Delete entry " + EntryDate.formatKey(root.pendingDeleteDate) + "? Attachments are kept."
@@ -80,6 +80,13 @@ Panel {
       return "Delete attachment " + root.pendingDeleteName + " from " + EntryDate.formatKey(root.pendingDeleteDate) + "?"
     }
     return ""
+  }
+
+  function _arrayFrom(value) {
+    if (!value || typeof value.length !== "number" || typeof value === "string") return []
+    var out = []
+    for (var index = 0; index < value.length; index++) out.push(value[index])
+    return out
   }
 
   function _statValue(value, available) {
@@ -903,9 +910,7 @@ Panel {
     property var entryData: ({})
     readonly property string dateKey: String(card.entryData && card.entryData.date ? card.entryData.date : "")
     readonly property bool hasEntry: card.entryData && card.entryData.hasEntry === true
-    readonly property var attachments: card.entryData && Array.isArray(card.entryData.attachments)
-      ? card.entryData.attachments
-      : []
+    readonly property var attachments: root._arrayFrom(card.entryData ? card.entryData.attachments : null)
     readonly property int attachmentCount: card.attachments.length
 
     width: parent ? parent.width : 0
