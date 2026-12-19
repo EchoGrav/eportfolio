@@ -331,7 +331,8 @@ otherwise be split across pages, the whole sentence starts on the next page
 unless it is longer than a full page. The entry area is shifted down to leave
 space below the heading, while its bottom edge stays fixed. Media pages show
 `Media DD.MM.YYYY (current/total)` with the counter omitted for a single page. A
-selected PDF contributes one output page per source page.
+selected PDF contributes one output page per source page, placed on a white
+backdrop so its page background does not become transparent over the template.
 
 The bundled `ePortfolioTemplate.pdf` supplies the cover and the background for
 text and media pages. Fonts are bundled in `fonts/` (Barlow Condensed, IBM Plex

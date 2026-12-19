@@ -44,13 +44,17 @@ else:
 try:
     from pypdf import PdfReader, PdfWriter, Transformation
     from pypdf.annotations import Link
+    from pypdf.generic import ContentStream, FloatObject
 except ImportError:
     try:
         from PyPDF2 import PdfReader, PdfWriter, Transformation  # type: ignore[no-redef]
+        from PyPDF2.generic import ContentStream, FloatObject  # type: ignore[no-redef]
     except ImportError as exc:
         PdfReader = None  # type: ignore[assignment]
         PdfWriter = None  # type: ignore[assignment]
         Transformation = None  # type: ignore[assignment]
+        ContentStream = None  # type: ignore[assignment]
+        FloatObject = None  # type: ignore[assignment]
         Link = None  # type: ignore[assignment]
         _PDF_ERROR = exc
     else:
@@ -2274,6 +2278,32 @@ def _build_overlay(
     return buffer.getvalue(), media_pages, links
 
 
+def _draw_pdf_backdrop(page: Any, x: float, y: float, width: float, height: float) -> None:
+    if ContentStream is None or FloatObject is None:
+        raise ExportError("pypdf content streams do not support media backdrops.")
+    content = page.get_contents()
+    if content is None:
+        content = ContentStream(None, page.pdf)
+    content.operations.extend(
+        [
+            ([], b"q"),
+            ([FloatObject(1), FloatObject(1), FloatObject(1)], b"rg"),
+            (
+                [
+                    FloatObject(x),
+                    FloatObject(y),
+                    FloatObject(width),
+                    FloatObject(height),
+                ],
+                b"re",
+            ),
+            ([], b"f"),
+            ([], b"Q"),
+        ]
+    )
+    page.replace_contents(content)
+
+
 def _merge_template(
     template_path: Path,
     overlay_bytes: bytes,
@@ -2332,8 +2362,19 @@ def _merge_template(
 
         x, y, width, height = _media_box()
         scale = min(width / source_width, height / source_height)
-        target_x = x + (width - source_width * scale) / 2 - float(box.left) * scale
-        target_y = y + (height - source_height * scale) / 2 - float(box.bottom) * scale
+        scaled_width = source_width * scale
+        scaled_height = source_height * scale
+        backdrop_x = x + (width - scaled_width) / 2
+        backdrop_y = y + (height - scaled_height) / 2
+        target_x = backdrop_x - float(box.left) * scale
+        target_y = backdrop_y - float(box.bottom) * scale
+        _draw_pdf_backdrop(
+            writer.pages[index],
+            backdrop_x,
+            backdrop_y,
+            scaled_width,
+            scaled_height,
+        )
         transform = Transformation().scale(scale).translate(target_x, target_y)
         writer.pages[index].merge_transformed_page(source_page, transform, over=True)
 
