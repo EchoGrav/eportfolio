@@ -727,6 +727,7 @@ class MarkdownLine:
     justify: bool = False
     bullet: bool = False
     indent: float = 0.0
+    can_break_after: bool = False
 
 
 @dataclass
@@ -744,6 +745,7 @@ class _InlineToken:
 
 _INLINE_WHITESPACE_PATTERN = re.compile(r"\s+|\S+")
 _BULLET_LINE_PATTERN = re.compile(r"^([ \t]*)[-*+][ \t]+(.*)$")
+_SENTENCE_END_PATTERN = re.compile(r"[.!?…][\"'”’»“«)\]]*$")
 
 
 def _inline_tokens(text: str) -> list[_InlineToken]:
@@ -1004,6 +1006,13 @@ def _wrap_rich_words(
     return lines
 
 
+def _rich_words_end_sentence(words: list[RichWord]) -> bool:
+    if not words:
+        return False
+    text = "".join(run.text for run in words[-1].runs)
+    return bool(_SENTENCE_END_PATTERN.search(text))
+
+
 def wrap_markdown_lines(
     text: str,
     fonts: dict[str, str],
@@ -1016,7 +1025,7 @@ def wrap_markdown_lines(
     normalized = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
     for raw_line in normalized.split("\n"):
         if raw_line.strip() == "":
-            lines.append(MarkdownLine())
+            lines.append(MarkdownLine(can_break_after=True))
             continue
         bullet_match = _BULLET_LINE_PATTERN.match(raw_line)
         if bullet_match:
@@ -1033,7 +1042,7 @@ def wrap_markdown_lines(
         words = _rich_words(runs)
         wrapped = _wrap_rich_words(words, fonts, size, max_width, indent)
         if not wrapped:
-            lines.append(MarkdownLine())
+            lines.append(MarkdownLine(can_break_after=True))
             continue
         for index, word_line in enumerate(wrapped):
             lines.append(
@@ -1042,6 +1051,10 @@ def wrap_markdown_lines(
                     justify=bool(justify) and index < len(wrapped) - 1,
                     bullet=bullet and index == 0,
                     indent=indent,
+                    can_break_after=(
+                        index == len(wrapped) - 1
+                        or _rich_words_end_sentence(word_line)
+                    ),
                 )
             )
     while lines and not lines[-1].words:
@@ -1648,10 +1661,31 @@ def _draw_entry_page(
         )
 
 
+def _can_break_page_after(item: Any) -> bool:
+    if not isinstance(item, MarkdownLine):
+        return True
+    return not item.words or item.can_break_after
+
+
 def _paginate(lines: list[Any], capacity: int) -> list[list[Any]]:
     if not lines:
         return [[]]
-    return [lines[index:index + capacity] for index in range(0, len(lines), capacity)]
+    pages: list[list[Any]] = []
+    start = 0
+    total = len(lines)
+    while start < total:
+        end = min(start + capacity, total)
+        if end < total:
+            candidate = end
+            while candidate > start and not _can_break_page_after(
+                lines[candidate - 1]
+            ):
+                candidate -= 1
+            if candidate > start:
+                end = candidate
+        pages.append(lines[start:end])
+        start = end
+    return pages
 
 
 def _draw_page_number(pdf: Any, page_number: int, fonts: dict[str, str]) -> None:
