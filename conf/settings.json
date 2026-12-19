@@ -9,6 +9,7 @@
   },
   "entryFont": "IBM Plex Mono",
   "entryFontSize": 100,
+  "language": "en",
   "editor": "omawrite",
   "destination": "~/Documents/",
   "filename": "ePortfolio-{date}.pdf"

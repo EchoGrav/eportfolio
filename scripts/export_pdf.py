@@ -252,8 +252,54 @@ IMAGE_SUFFIXES = {
     ".tiff",
 }
 
+DEFAULT_LANGUAGE = "en"
+PDF_LABELS: dict[str, dict[str, str]] = {
+    "en": {
+        "contents": "Contents",
+        "topics": "Topics:",
+        "additionalDetails": "Additional Details:",
+        "otherEntries": "Other entries",
+        "entries": "Entries",
+        "emptyContents": "No entries yet.",
+        "topicLabel": "Topic",
+        "topicProgress": "Lesson {position}/{total} of the topic {topic}",
+        "continued": "{label} (continued)",
+        "finalReview": "Final Review",
+        "media": "Media",
+    },
+    "de": {
+        "contents": "Inhaltsverzeichnis",
+        "topics": "Themen:",
+        "additionalDetails": "Zusätzliche Details:",
+        "otherEntries": "Weitere Einträge",
+        "entries": "Einträge",
+        "emptyContents": "Noch keine Einträge.",
+        "topicLabel": "Thema",
+        "topicProgress": "Stunde {position}/{total} des Themas {topic}",
+        "continued": "{label} (Fortsetzung)",
+        "finalReview": "Abschlussreflexion",
+        "media": "Medien",
+    },
+}
+
+
+def normalize_language(value: Any) -> str:
+    token = str(value or "").strip().lower()
+    if token in ("de", "deutsch", "german"):
+        return "de"
+    return DEFAULT_LANGUAGE
+
+
+def _labels(language: str) -> dict[str, str]:
+    return PDF_LABELS[normalize_language(language)]
+
+
 FINAL_REVIEW_HEADING_PATTERN = re.compile(
-    rf"^#\s+{re.escape(str(PDF_CONFIG['finalReview']['title']))}\s*$",
+    r"^#\s+(?:"
+    + "|".join(
+        re.escape(labels["finalReview"]) for labels in PDF_LABELS.values()
+    )
+    + r")\s*$",
     re.IGNORECASE,
 )
 
@@ -1067,7 +1113,9 @@ def _format_date(key: str) -> str:
     return f"{parsed.day:02d}.{parsed.month:02d}.{parsed.year:04d}"
 
 
-def _load_settings(path: Path) -> tuple[dict[str, str], str, str, str, int]:
+def _load_settings(
+    path: Path,
+) -> tuple[dict[str, str], str, str, str, int, str]:
     try:
         raw = path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -1096,7 +1144,8 @@ def _load_settings(path: Path) -> tuple[dict[str, str], str, str, str, int]:
         data.get("entryFont", data.get("font", DEFAULT_ENTRY_FONT))
     )
     entry_font_size = normalize_entry_font_size(data.get("entryFontSize"))
-    return cover, destination, filename, entry_font, entry_font_size
+    language = normalize_language(data.get("language"))
+    return cover, destination, filename, entry_font, entry_font_size, language
 
 
 def _load_tags(path: Path) -> tuple[list[str], list[str], dict[str, str]]:
@@ -1372,7 +1421,12 @@ def _draw_cover(
         )
 
 
-def _draw_topic_page(pdf: Any, topic: str, fonts: dict[str, str]) -> None:
+def _draw_topic_page(
+    pdf: Any,
+    topic: str,
+    fonts: dict[str, str],
+    label_text: str = "Topic",
+) -> None:
     config = PDF_CONFIG["topic"]
     accent = HexColor(PDF_CONFIG["colors"]["accent"])
     text_color = HexColor(PDF_CONFIG["colors"]["text"])
@@ -1380,7 +1434,7 @@ def _draw_topic_page(pdf: Any, topic: str, fonts: dict[str, str]) -> None:
     title = config["title"]
     _draw_bounded_text(
         pdf,
-        str(label["text"]),
+        str(label_text),
         float(label["x"]),
         float(label["y"]),
         float(label["maxWidth"]),
@@ -1418,7 +1472,12 @@ def _topic_by_date(
     return topics
 
 
-def _build_tag_progress(topic_by_date: dict[str, str]) -> dict[str, str]:
+def _build_tag_progress(
+    topic_by_date: dict[str, str],
+    labels: dict[str, str] | None = None,
+) -> dict[str, str]:
+    labels = labels or _labels(DEFAULT_LANGUAGE)
+    template = str(labels["topicProgress"])
     totals: dict[str, int] = {}
     for topic in topic_by_date.values():
         totals[topic] = totals.get(topic, 0) + 1
@@ -1428,8 +1487,10 @@ def _build_tag_progress(topic_by_date: dict[str, str]) -> dict[str, str]:
     for date_key in sorted(topic_by_date):
         topic = topic_by_date[date_key]
         positions[topic] = positions.get(topic, 0) + 1
-        progress[date_key] = (
-            f"Stunde {positions[topic]}/{totals[topic]} des Themas {topic}"
+        progress[date_key] = template.format(
+            position=positions[topic],
+            total=totals[topic],
+            topic=topic,
         )
     return progress
 
@@ -1763,7 +1824,9 @@ def _build_toc_groups(
     entries_by_date: dict[str, dict[str, Any]],
     topics: list[str],
     details: list[str],
+    labels: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
+    labels = labels or _labels(DEFAULT_LANGUAGE)
     configured_keys = {label.casefold() for label in topics + details}
     groups: list[dict[str, Any]] = []
 
@@ -1787,7 +1850,7 @@ def _build_toc_groups(
         groups.append(
             {
                 "kind": "section",
-                "label": str(PDF_CONFIG["toc"]["topicsLabel"]),
+                "label": str(labels["topics"]),
             }
         )
         groups.extend(topic_groups)
@@ -1795,7 +1858,7 @@ def _build_toc_groups(
         groups.append(
             {
                 "kind": "section",
-                "label": str(PDF_CONFIG["toc"]["additionalDetailsLabel"]),
+                "label": str(labels["additionalDetails"]),
             }
         )
         groups.extend(detail_groups)
@@ -1807,7 +1870,11 @@ def _build_toc_groups(
         or not (entries_by_date[date_key]["tags"] & configured_keys)
     ]
     if untagged:
-        label = "Other entries" if topic_groups or detail_groups else "Entries"
+        label = (
+            str(labels["otherEntries"])
+            if topic_groups or detail_groups
+            else str(labels["entries"])
+        )
         groups.append({"kind": "group", "label": label, "dates": untagged})
     return groups
 
@@ -1815,7 +1882,9 @@ def _build_toc_groups(
 def _paginate_toc(
     groups: list[dict[str, Any]],
     has_final_review: bool,
+    labels: dict[str, str] | None = None,
 ) -> list[list[dict[str, Any]]]:
+    labels = labels or _labels(DEFAULT_LANGUAGE)
     config = PDF_CONFIG["toc"]
     top = float(config["top"])
     bottom = float(config["bottom"])
@@ -1883,7 +1952,9 @@ def _paginate_toc(
                 pages[-1].append(
                     {
                         "kind": "group",
-                        "label": str(group["label"]) + " (continued)",
+                        "label": str(labels["continued"]).format(
+                            label=group["label"]
+                        ),
                         "baseline": cursor - group_size,
                     }
                 )
@@ -1908,7 +1979,7 @@ def _paginate_toc(
         pages[-1].append(
             {
                 "kind": "final",
-                "label": str(PDF_CONFIG["finalReview"]["title"]),
+                "label": str(labels["finalReview"]),
                 "target": "__final_review__",
                 "baseline": cursor - entry_size,
             }
@@ -1927,12 +1998,14 @@ def _draw_toc_page(
     fonts: dict[str, str],
     links: list[dict[str, Any]],
     overlay_page_index: int,
+    labels: dict[str, str] | None = None,
 ) -> None:
+    labels = labels or _labels(DEFAULT_LANGUAGE)
     config = PDF_CONFIG["toc"]
     text_color = HexColor(PDF_CONFIG["colors"]["text"])
     accent = HexColor(PDF_CONFIG["colors"]["accent"])
     leader_color = HexColor(PDF_CONFIG["colors"]["leader"])
-    title = str(config["title"])
+    title = str(labels["contents"])
     if page_total > 1:
         title += f" ({page_index}/{page_total})"
 
@@ -1950,7 +2023,7 @@ def _draw_toc_page(
         pdf.drawString(
             float(config["x"]),
             float(config["top"]) - float(config["entrySize"]),
-            str(config["emptyText"]),
+            str(labels["emptyContents"]),
         )
         return
 
@@ -2028,7 +2101,9 @@ def _build_overlay(
     draw_title: bool,
     entry_font: str = DEFAULT_ENTRY_FONT,
     entry_font_size: int = DEFAULT_ENTRY_FONT_SIZE,
+    language: str = DEFAULT_LANGUAGE,
 ) -> tuple[bytes, list[dict[str, Any] | None], list[dict[str, Any]]]:
+    labels = _labels(language)
     page_config = PDF_CONFIG["page"]
     text_config = PDF_CONFIG["entry"]["text"]
     size = _entry_text_size(entry_font, entry_font_size)
@@ -2057,9 +2132,10 @@ def _build_overlay(
         entries_by_date,
         topics,
         details,
+        labels,
     )
-    toc_pages = _paginate_toc(toc_groups, final_review is not None)
-    tag_progress = _build_tag_progress(topic_by_date)
+    toc_pages = _paginate_toc(toc_groups, final_review is not None, labels)
+    tag_progress = _build_tag_progress(topic_by_date, labels)
 
     final_review_pages: list[list[MarkdownLine]] = []
     if final_review is not None:
@@ -2113,6 +2189,7 @@ def _build_overlay(
             fonts,
             links,
             page_number - 1,
+            labels,
         )
         _finish_page(pdf, page_number, fonts)
         media_pages.append(None)
@@ -2121,7 +2198,12 @@ def _build_overlay(
     for unit in content_plan:
         date_key = unit["date"]
         if unit.get("topic"):
-            _draw_topic_page(pdf, str(unit["topic"]), fonts)
+            _draw_topic_page(
+                pdf,
+                str(unit["topic"]),
+                fonts,
+                labels["topicLabel"],
+            )
             _finish_page(pdf, page_number, fonts)
             media_pages.append(None)
             page_number += 1
@@ -2151,7 +2233,7 @@ def _build_overlay(
             stream_count = int(item["pages"])
             for source_page in range(stream_count):
                 media_index += 1
-                header = "Media " + _format_date(date_key)
+                header = labels["media"] + " " + _format_date(date_key)
                 if media_total > 1:
                     header += f" ({media_index}/{media_total})"
                 _draw_date_header(pdf, header, fonts)
@@ -2171,7 +2253,7 @@ def _build_overlay(
 
     final_total = len(final_review_pages)
     for page_index, page_lines in enumerate(final_review_pages):
-        header = str(PDF_CONFIG["finalReview"]["title"])
+        header = str(labels["finalReview"])
         if final_total > 1:
             header += f" ({page_index + 1}/{final_total})"
         _draw_entry_page(
@@ -2362,9 +2444,14 @@ def export_portfolio(
     _ensure_directory(entries_dir, "entries directory")
     _ensure_directory(media_dir, "media directory")
 
-    cover, destination, filename_setting, entry_font, entry_font_size = _load_settings(
-        settings_path
-    )
+    (
+        cover,
+        destination,
+        filename_setting,
+        entry_font,
+        entry_font_size,
+        language,
+    ) = _load_settings(settings_path)
     topics, details, renames = _load_tags(tags_path)
     entries = _load_entries(entries_dir, renames)
     entries_by_date = {entry["date"]: entry for entry in entries}
@@ -2391,6 +2478,7 @@ def export_portfolio(
         draw_title=not _template_has_cover_title(reader),
         entry_font=entry_font,
         entry_font_size=entry_font_size,
+        language=language,
     )
 
     if output_path is None:

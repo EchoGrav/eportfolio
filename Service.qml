@@ -156,6 +156,12 @@ Item {
     return percent === 90 || percent === 100 || percent === 110 ? percent : 100
   }
 
+  function _normalizeLanguage(value) {
+    var token = String(value || "").trim().toLowerCase()
+    if (token === "de" || token === "deutsch" || token === "german") return "de"
+    return "en"
+  }
+
   function _normalizeEditor(value) {
     var token = String(value || "").trim()
     if (token === "" || /[\u0000-\u001f\u007f]/.test(token)) return "omawrite"
@@ -180,6 +186,7 @@ Item {
       },
       entryFont: root._normalizeEntryFont(fontValue),
       entryFontSize: root._normalizeEntryFontSize(source.entryFontSize),
+      language: root._normalizeLanguage(source.language),
       editor: root._normalizeEditor(source.editor),
       destination: root._stringValue(source.destination, "~/Documents/"),
       filename: root._stringValue(source.filename, "ePortfolio-{date}.pdf")

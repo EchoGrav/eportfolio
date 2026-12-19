@@ -308,13 +308,23 @@ appears under each group. Entries without a configured tag are listed under
 `Other entries`, and the final review is listed last. Every PDF page, including
 the cover, contents and topic title pages, has a page number at the bottom.
 
+The Export tab's `PDF language` selection switches generated labels between
+English (the default) and German (`Deutsch`): `Contents` /
+`Inhaltsverzeichnis`, `Topics:` / `Themen:`, `Additional Details:` /
+`Zusätzliche Details:`, `Other entries` / `Weitere Einträge`, `Entries` /
+`Einträge`, `Topic` / `Thema`, `Media` / `Medien`, `Final Review` /
+`Abschlussreflexion`, and `Lesson` / `Stunde`; group continuations use
+`(continued)` / `(Fortsetzung)`. Entry text, dates and configured tag names are
+not translated.
+
 Text pages show `DD.MM.YYYY` in the selected entry font at regular weight and a
 larger size than the body. Continuation pages append `(current/total)` directly
 to the date, for example `18.08.2026 (1/2)`. Entries with a topic show
-`Stunde 3/4 des Themas <topic>` on a second line beneath the date, where `3` is
-the chronological position among entries sharing the entry's first configured
-topic and `4` is the total for that topic; untagged entries omit this line. If
-an entry checks multiple topics, the first one in `tags.json` is used. A thin
+`Lesson 3/4 of the topic <topic>` in English or `Stunde 3/4 des Themas <topic>`
+in German on a second line beneath the date, where `3` is the chronological
+position among entries sharing the entry's first configured topic and `4` is
+the total for that topic; untagged entries omit this line. If an entry checks
+multiple topics, the first one in `tags.json` is used. A thin
 accent-colored rule below the header separates it from the body; it starts at
 the date's left edge and spans 40% of the page width. When a sentence would
 otherwise be split across pages, the whole sentence starts on the next page
@@ -362,6 +372,7 @@ The settings format is:
   },
   "entryFont": "IBM Plex Mono",
   "entryFontSize": 100,
+  "language": "en",
   "editor": "omawrite",
   "destination": "~/Documents/",
   "filename": "ePortfolio-{date}.pdf"
@@ -370,7 +381,8 @@ The settings format is:
 
 `entryFont` accepts `IBM Plex Mono`, `Outfit` or `Barlow Condensed`; any other
 value falls back to `IBM Plex Mono`. `entryFontSize` accepts `90`, `100` or
-`110` (percent); any other value falls back to `100`. `editor` defaults to
+`110` (percent); any other value falls back to `100`. `language` accepts `en`
+or `de`; any other value falls back to `en`. `editor` defaults to
 `omawrite`; enter an app or executable command, optionally with space-separated
 arguments, such as `typora`, `nvim` or `code --wait`. Empty or invalid values
 fall back to `omawrite`. Neovim and other known terminal editors (`nvim`,

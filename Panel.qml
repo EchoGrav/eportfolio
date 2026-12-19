@@ -49,6 +49,7 @@ Panel {
   property string exportSubject: ""
   property string exportFont: "IBM Plex Mono"
   property int exportFontSize: 100
+  property string exportLanguage: "en"
   property string exportDestination: "~/Documents/"
   property string exportFilename: "ePortfolio-{date}.pdf"
   property bool settingsFieldsLoaded: false
@@ -211,6 +212,7 @@ Panel {
     root.exportFont = String(settings.entryFont || "IBM Plex Mono")
     var fontSize = Number(settings.entryFontSize)
     root.exportFontSize = fontSize === 90 || fontSize === 100 || fontSize === 110 ? fontSize : 100
+    root.exportLanguage = String(settings.language || "en") === "de" ? "de" : "en"
     root.exportDestination = String(settings.destination || "~/Documents/")
     root.exportFilename = String(settings.filename || "ePortfolio-{date}.pdf")
     root.settingsFieldsLoaded = true
@@ -239,6 +241,7 @@ Panel {
       },
       entryFont: root.exportFont,
       entryFontSize: root.exportFontSize,
+      language: root.exportLanguage,
       editor: settings.editor,
       destination: root.exportDestination,
       filename: root.exportFilename
@@ -260,6 +263,13 @@ Panel {
     if (value !== 90 && value !== 100 && value !== 110) value = 100
     if (root.exportFontSize === value) return
     root.exportFontSize = value
+    root.saveExportFields()
+  }
+
+  function setExportLanguage(language) {
+    var value = String(language || "") === "de" ? "de" : "en"
+    if (root.exportLanguage === value) return
+    root.exportLanguage = value
     root.saveExportFields()
   }
 
@@ -1581,6 +1591,47 @@ Panel {
             Text {
               Layout.fillWidth: true
               text: "IBM Plex Mono is rendered at 85% of the selected size to stay narrower than Outfit."
+              color: root.tertiaryForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.Wrap
+            }
+          }
+
+          ColumnLayout {
+            width: parent.width
+            spacing: Style.space(4)
+
+            Text {
+              text: "PDF language"
+              color: root.secondaryForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(8)
+
+              TabButton {
+                Layout.fillWidth: true
+                label: "English"
+                active: root.exportLanguage === "en"
+                onClicked: root.setExportLanguage("en")
+              }
+
+              TabButton {
+                Layout.fillWidth: true
+                label: "Deutsch"
+                active: root.exportLanguage === "de"
+                onClicked: root.setExportLanguage("de")
+              }
+            }
+
+            Text {
+              Layout.fillWidth: true
+              text: "Controls generated PDF headings such as Contents, Topics and Other entries."
               color: root.tertiaryForeground
               font.family: root.contentFontFamily
               font.pixelSize: Style.font.caption
