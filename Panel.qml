@@ -305,6 +305,34 @@ Panel {
     }
   }
 
+  function _launchEntry(dateKey) {
+    root.busy = true
+    root._setStatus("Opening entry ...", false)
+    root.close()
+    var started = root.service.openEntry(String(dateKey), function(ok, message) {
+      if (!root.alive) return
+      root.busy = false
+      if (!ok) root._showLaunchError(message, "The entry could not be opened.")
+    })
+    if (!started && root.busy) {
+      root.busy = false
+      root._showLaunchError("", "The entry could not be opened.")
+    }
+  }
+
+  function openEntryFromOverview(dateKey) {
+    if (root.busy || !EntryDate.isValidKey(dateKey)) return
+    if (!root.service) {
+      root._setStatus("Service is not available.", true)
+      return
+    }
+    if (!root.serviceReady) {
+      root._setStatus("Service is not ready.", true)
+      return
+    }
+    root._launchEntry(dateKey)
+  }
+
   function submitEntry() {
     if (root.busy) return
     if (!root.service) {
@@ -322,18 +350,7 @@ Panel {
       return
     }
 
-    root.busy = true
-    root._setStatus("Opening entry ...", false)
-    root.close()
-    var started = root.service.openEntry(key, function(ok, message) {
-      if (!root.alive) return
-      root.busy = false
-      if (!ok) root._showLaunchError(message, "The entry could not be opened.")
-    })
-    if (!started && root.busy) {
-      root.busy = false
-      root._showLaunchError("", "The entry could not be opened.")
-    }
+    root._launchEntry(key)
   }
 
   function openAllEntries() {
@@ -910,6 +927,7 @@ Panel {
   component EntryCard: Rectangle {
     id: card
     property var entryData: ({})
+    property bool hovered: false
     readonly property string dateKey: String(card.entryData && card.entryData.date ? card.entryData.date : "")
     readonly property bool hasEntry: card.entryData && card.entryData.hasEntry === true
     readonly property var attachments: root._arrayFrom(card.entryData ? card.entryData.attachments : null)
@@ -918,9 +936,26 @@ Panel {
     width: parent ? parent.width : 0
     height: entryCardCol.implicitHeight + Style.space(20)
     radius: Style.cornerRadius
-    color: Qt.alpha(root.contentForeground, 0.03)
+    color: card.hovered
+      ? Qt.alpha(root.contentForeground, 0.06)
+      : Qt.alpha(root.contentForeground, 0.03)
     border.width: 1
-    border.color: Qt.alpha(root.contentForeground, 0.09)
+    border.color: card.hovered
+      ? Qt.alpha(Commons.Color.accent, 0.35)
+      : Qt.alpha(root.contentForeground, 0.09)
+
+    MouseArea {
+      anchors.fill: parent
+      enabled: card.hasEntry && root.serviceReady && !root.busy
+      hoverEnabled: true
+      cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+      onClicked: root.openEntryFromOverview(card.dateKey)
+      onEntered: card.hovered = enabled
+      onExited: card.hovered = false
+      onEnabledChanged: {
+        if (!enabled) card.hovered = false
+      }
+    }
 
     ColumnLayout {
       id: entryCardCol
@@ -1679,7 +1714,7 @@ Panel {
 
           Text {
             width: parent.width
-            text: "Every dated entry with its attachments. Deleting asks for confirmation first."
+            text: "Every dated entry with its attachments. Click an entry to edit it; deleting asks for confirmation first."
             color: root.secondaryForeground
             font.family: root.contentFontFamily
             font.pixelSize: Style.font.caption

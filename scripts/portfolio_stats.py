@@ -25,6 +25,7 @@ from export_pdf import (
     _paginate,
     _paginate_toc,
     _parse_inline_markdown,
+    _topic_by_date,
     load_fonts,
     wrap_markdown_lines,
 )
@@ -95,7 +96,7 @@ def collect_stats(
     tags_path: Path,
 ) -> dict[str, Any]:
     _, _, _, entry_font, entry_font_size = _load_settings(settings_path)
-    primary_tags, secondary_tags = _load_tags(tags_path)
+    topics, details = _load_tags(tags_path)
     entries = _load_entries(entries_dir)
     entries_by_date = {entry["date"]: entry for entry in entries}
     final_review = _load_final_review(entries_dir)
@@ -154,6 +155,7 @@ def collect_stats(
 
         media_by_date = _load_media(media_dir)
         dates = sorted(set(entries_by_date) | set(media_by_date))
+        topic_by_date = _topic_by_date(entries_by_date, topics)
         content_plan = _build_content_plan(
             dates,
             entries_by_date,
@@ -161,12 +163,13 @@ def collect_stats(
             fonts,
             entry_font,
             entry_font_size,
+            topic_by_date=topic_by_date,
         )
         toc_groups = _build_toc_groups(
             dates,
             entries_by_date,
-            primary_tags,
-            secondary_tags,
+            topics,
+            details,
         )
         toc_pages = _paginate_toc(toc_groups, final_review is not None)
         final_review_pages = _paginate(final_review_lines, capacity) if final_review is not None else []
@@ -174,6 +177,10 @@ def collect_stats(
         stats["pages"] = (
             1
             + len(toc_pages)
+            + sum(
+                1 if unit.get("topic") else 0
+                for unit in content_plan
+            )
             + sum(len(unit["text_pages"]) + int(unit["media_count"]) for unit in content_plan)
             + len(final_review_pages)
         )

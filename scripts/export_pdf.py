@@ -22,7 +22,7 @@ from typing import Any
 from entry_format import (
     EntryFormatError,
     load_tags as load_tag_config,
-    split_entry_metadata,
+    split_entry_metadata_labels,
 )
 
 try:
@@ -143,6 +143,23 @@ PDF_CONFIG: dict[str, Any] = {
             "valueWeight": "cover_regular",
             "titleCaseName": True,
             "maxWidth": 410,
+        },
+    },
+    "topic": {
+        "label": {
+            "text": "Topic",
+            "x": 60,
+            "y": 650,
+            "size": 14,
+            "weight": "cover_bold",
+            "maxWidth": 475,
+        },
+        "title": {
+            "x": 60,
+            "y": 560,
+            "size": 64,
+            "weight": "cover_bold",
+            "maxWidth": 475,
         },
     },
     "entry": {
@@ -1060,8 +1077,8 @@ def _load_tags(path: Path) -> tuple[list[str], list[str]]:
         raise ExportError(str(exc)) from exc
 
 
-def _split_entry_metadata(text: str) -> tuple[str, set[str], set[str]]:
-    return split_entry_metadata(text)
+def _split_entry_metadata(text: str) -> tuple[str, list[str], list[str]]:
+    return split_entry_metadata_labels(text)
 
 
 def _ensure_directory(path: Path, label: str) -> None:
@@ -1109,13 +1126,16 @@ def _load_entries(entries_dir: Path) -> list[dict[str, Any]]:
             raise ExportError(f"Entry is not UTF-8: {path}") from exc
         except OSError as exc:
             raise ExportError(f"Entry could not be read: {path} ({exc})") from exc
-        body, primary_tags, secondary_tags = _split_entry_metadata(text)
+        body, topic_labels, detail_labels = _split_entry_metadata(text)
+        topics = {label.casefold() for label in topic_labels}
+        details = {label.casefold() for label in detail_labels}
         entries.append(
             {
                 "date": path.stem,
                 "text": body,
-                "primary_tags": primary_tags,
-                "tags": primary_tags | secondary_tags,
+                "topics": topics,
+                "topic_labels": {label.casefold(): label for label in topic_labels},
+                "tags": topics | details,
             }
         )
     return entries
@@ -1313,31 +1333,61 @@ def _draw_cover(
         )
 
 
-def _build_tag_progress(
+def _draw_topic_page(pdf: Any, topic: str, fonts: dict[str, str]) -> None:
+    config = PDF_CONFIG["topic"]
+    accent = HexColor(PDF_CONFIG["colors"]["accent"])
+    text_color = HexColor(PDF_CONFIG["colors"]["text"])
+    label = config["label"]
+    title = config["title"]
+    _draw_bounded_text(
+        pdf,
+        str(label["text"]),
+        float(label["x"]),
+        float(label["y"]),
+        float(label["maxWidth"]),
+        fonts[str(label["weight"])],
+        float(label["size"]),
+        accent,
+    )
+    _draw_bounded_text(
+        pdf,
+        str(topic or ""),
+        float(title["x"]),
+        float(title["y"]),
+        float(title["maxWidth"]),
+        fonts[str(title["weight"])],
+        float(title["size"]),
+        text_color,
+    )
+
+
+def _topic_by_date(
     entries_by_date: dict[str, dict[str, Any]],
-    primary_tags: list[str],
+    topic_labels: list[str],
 ) -> dict[str, str]:
-    configured = [label.casefold() for label in primary_tags]
-    ordered_dates = sorted(entries_by_date)
+    configured = [(label, label.casefold()) for label in topic_labels]
     topics: dict[str, str] = {}
-    for date_key in ordered_dates:
-        entry_primary = set(entries_by_date[date_key].get("primary_tags", set()))
-        topic = next((label for label in configured if label in entry_primary), None)
-        if topic is None and entry_primary:
-            topic = sorted(entry_primary)[0]
+    for date_key in sorted(entries_by_date):
+        checked = set(entries_by_date[date_key].get("topics", set()))
+        topic = next((label for label, key in configured if key in checked), None)
+        if topic is None and checked:
+            key = sorted(checked)[0]
+            labels = entries_by_date[date_key].get("topic_labels", {})
+            topic = str(labels.get(key, key)) if isinstance(labels, dict) else key
         if topic is not None:
             topics[date_key] = topic
+    return topics
 
+
+def _build_tag_progress(topic_by_date: dict[str, str]) -> dict[str, str]:
     totals: dict[str, int] = {}
-    for topic in topics.values():
+    for topic in topic_by_date.values():
         totals[topic] = totals.get(topic, 0) + 1
 
     positions: dict[str, int] = {}
     progress: dict[str, str] = {}
-    for date_key in ordered_dates:
-        topic = topics.get(date_key)
-        if topic is None:
-            continue
+    for date_key in sorted(topic_by_date):
+        topic = topic_by_date[date_key]
         positions[topic] = positions.get(topic, 0) + 1
         progress[date_key] = f"({positions[topic]}/{totals[topic]})"
     return progress
@@ -1568,6 +1618,7 @@ def _build_content_plan(
     fonts: dict[str, str],
     entry_font: str = DEFAULT_ENTRY_FONT,
     entry_font_size: int = DEFAULT_ENTRY_FONT_SIZE,
+    topic_by_date: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     text_config = PDF_CONFIG["entry"]["text"]
     size = _entry_text_size(entry_font, entry_font_size)
@@ -1581,6 +1632,7 @@ def _build_content_plan(
     )
 
     plan: list[dict[str, Any]] = []
+    previous_topic = ""
     for date_key in dates:
         entry = entries_by_date.get(date_key)
         if entry is not None:
@@ -1597,26 +1649,30 @@ def _build_content_plan(
             text_pages = []
         items = media_by_date.get(date_key, [])
         media_count = sum(int(item["pages"]) for item in items)
-        plan.append(
-            {
-                "date": date_key,
-                "text_pages": text_pages,
-                "media": items,
-                "media_count": media_count,
-            }
-        )
+        unit: dict[str, Any] = {
+            "date": date_key,
+            "text_pages": text_pages,
+            "media": items,
+            "media_count": media_count,
+        }
+        if topic_by_date is not None:
+            topic = topic_by_date.get(date_key)
+            if topic and topic.casefold() != previous_topic.casefold():
+                unit["topic"] = topic
+                previous_topic = topic
+        plan.append(unit)
     return plan
 
 
 def _build_toc_groups(
     dates: list[str],
     entries_by_date: dict[str, dict[str, Any]],
-    primary_tags: list[str],
-    secondary_tags: list[str],
+    topics: list[str],
+    details: list[str],
 ) -> list[dict[str, Any]]:
     groups: list[dict[str, Any]] = []
     configured_keys: set[str] = set()
-    for label in primary_tags + secondary_tags:
+    for label in topics + details:
         key = label.casefold()
         configured_keys.add(key)
         members = [
@@ -1816,8 +1872,8 @@ def _build_overlay(
     entries_by_date: dict[str, dict[str, Any]],
     media_by_date: dict[str, list[dict[str, Any]]],
     final_review: dict[str, str] | None,
-    primary_tags: list[str],
-    secondary_tags: list[str],
+    topics: list[str],
+    details: list[str],
     fonts: dict[str, str],
     draw_title: bool,
     entry_font: str = DEFAULT_ENTRY_FONT,
@@ -1836,6 +1892,7 @@ def _build_overlay(
     )
 
     dates = sorted(set(entries_by_date) | set(media_by_date))
+    topic_by_date = _topic_by_date(entries_by_date, topics)
     content_plan = _build_content_plan(
         dates,
         entries_by_date,
@@ -1843,15 +1900,16 @@ def _build_overlay(
         fonts,
         entry_font,
         entry_font_size,
+        topic_by_date=topic_by_date,
     )
     toc_groups = _build_toc_groups(
         dates,
         entries_by_date,
-        primary_tags,
-        secondary_tags,
+        topics,
+        details,
     )
     toc_pages = _paginate_toc(toc_groups, final_review is not None)
-    tag_progress = _build_tag_progress(entries_by_date, primary_tags)
+    tag_progress = _build_tag_progress(topic_by_date)
 
     final_review_pages: list[list[MarkdownLine]] = []
     if final_review is not None:
@@ -1869,6 +1927,8 @@ def _build_overlay(
     next_page = 1 + toc_page_count + 1
     page_map: dict[str, int] = {}
     for unit in content_plan:
+        if unit.get("topic"):
+            next_page += 1
         if unit["text_pages"] or unit["media_count"]:
             page_map[unit["date"]] = next_page
         next_page += len(unit["text_pages"]) + int(unit["media_count"])
@@ -1910,6 +1970,11 @@ def _build_overlay(
 
     for unit in content_plan:
         date_key = unit["date"]
+        if unit.get("topic"):
+            _draw_topic_page(pdf, str(unit["topic"]), fonts)
+            _finish_page(pdf, page_number, fonts)
+            media_pages.append(None)
+            page_number += 1
         text_pages = unit["text_pages"]
         text_total = len(text_pages)
         for page_index, page_lines in enumerate(text_pages):
@@ -2151,7 +2216,7 @@ def export_portfolio(
     cover, destination, filename_setting, entry_font, entry_font_size = _load_settings(
         settings_path
     )
-    primary_tags, secondary_tags = _load_tags(tags_path)
+    topics, details = _load_tags(tags_path)
     entries = _load_entries(entries_dir)
     entries_by_date = {entry["date"]: entry for entry in entries}
     media_by_date = _load_media(media_dir)
@@ -2171,8 +2236,8 @@ def export_portfolio(
         entries_by_date,
         media_by_date,
         final_review,
-        primary_tags,
-        secondary_tags,
+        topics,
+        details,
         fonts,
         draw_title=not _template_has_cover_title(reader),
         entry_font=entry_font,

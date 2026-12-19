@@ -106,6 +106,30 @@ def _write_json(path: Path, data) -> None:
                 pass
 
 
+def _convert_tag_keys(data):
+    if not isinstance(data, dict):
+        return data
+    converted = dict(data)
+    if "primary" in converted:
+        if converted.get("topics") is None:
+            converted["topics"] = converted["primary"]
+        converted.pop("primary")
+    if "secondary" in converted:
+        if converted.get("additionalDetails") is None:
+            converted["additionalDetails"] = converted["secondary"]
+        converted.pop("secondary")
+    if isinstance(converted.get("_help"), str):
+        converted["_help"] = converted["_help"].replace(
+            "primary or secondary", "topics or additionalDetails"
+        )
+    examples = converted.get("_examples")
+    if isinstance(examples, dict):
+        converted["_examples"] = _convert_tag_keys(examples)
+    if converted.get("schemaVersion") == 1:
+        converted["schemaVersion"] = 2
+    return converted
+
+
 def _secure_tree(root: Path) -> None:
     if root.is_symlink():
         raise OSError(f"Refusing symlinked portfolio path: {root}")
@@ -180,12 +204,18 @@ def _migrate_tags(tags_path: Path, default_tags_path: Path) -> bool:
         return False
     current = _read_json(tags_path)
     replacement = _read_json(default_tags_path)
-    if not any(current == legacy for legacy in LEGACY_DEFAULT_TAGS):
-        return False
-    if not isinstance(replacement, dict):
-        return False
-    _write_json(tags_path, replacement)
-    return True
+    if isinstance(current, dict) and any(
+        current == legacy for legacy in LEGACY_DEFAULT_TAGS
+    ):
+        if not isinstance(replacement, dict):
+            return False
+        _write_json(tags_path, _convert_tag_keys(replacement))
+        return True
+    converted = _convert_tag_keys(current)
+    if isinstance(current, dict) and converted != current:
+        _write_json(tags_path, converted)
+        return True
+    return False
 
 
 def migrate(state_dir_value, default_tags_value="") -> dict:

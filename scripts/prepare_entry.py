@@ -73,13 +73,13 @@ def _prepare_dated_entry(entries_dir: Path, date_key: str, tags_path: Path) -> P
     if target.exists() and not target.is_file():
         raise OSError(f"Entry path is not a file: {target}")
 
-    primary, secondary = load_tags(tags_path)
+    topics, details = load_tags(tags_path)
     if target.exists():
         original = target.read_text(encoding="utf-8")
     else:
         original = ""
 
-    content = render_entry(date_key, original, primary, secondary)
+    content = render_entry(date_key, original, topics, details)
     if not target.exists() or target.read_text(encoding="utf-8") != content:
         _write_secure(target, content)
     else:

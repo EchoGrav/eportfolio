@@ -9,9 +9,13 @@ DATE_HEADING_PATTERN = re.compile(
     r"^#\s+(?:\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})\s*$"
 )
 TAG_OLD_HEADING_PATTERN = re.compile(r"^##\s+Tags\s*$", re.IGNORECASE)
-TAG_PRIMARY_HEADING_PATTERN = re.compile(r"^##\s+Primary Tags\s*$", re.IGNORECASE)
-TAG_SECONDARY_HEADING_PATTERN = re.compile(r"^##\s+Secondary Tags\s*$", re.IGNORECASE)
-TAG_OLD_SECTION_PATTERN = re.compile(r"^###\s+(Primary|Secondary)\s*$", re.IGNORECASE)
+TAG_TOPICS_HEADING_PATTERN = re.compile(r"^##\s+Topics\s*$", re.IGNORECASE)
+TAG_DETAILS_HEADING_PATTERN = re.compile(r"^##\s+Additional Details\s*$", re.IGNORECASE)
+TAG_LEGACY_TOPICS_HEADING_PATTERN = re.compile(r"^##\s+Primary Tags\s*$", re.IGNORECASE)
+TAG_LEGACY_DETAILS_HEADING_PATTERN = re.compile(r"^##\s+Secondary Tags\s*$", re.IGNORECASE)
+TAG_OLD_SECTION_PATTERN = re.compile(
+    r"^###\s+(Topics|Additional Details|Primary|Secondary)\s*$", re.IGNORECASE
+)
 TAG_CHECKBOX_PATTERN = re.compile(r"^[-*]\s+\[([ xX])\]\s+(.+?)\s*$")
 BODY_SEPARATOR_PATTERN = re.compile(r"^-{3,}\s*$")
 
@@ -54,11 +58,17 @@ def load_tags(path: Path) -> tuple[list[str], list[str]]:
         raise EntryFormatError(f"Tags file could not be read: {path} ({exc})") from exc
     if not isinstance(data, dict):
         raise EntryFormatError(f"Tags file must contain a JSON object: {path}")
-    primary = normalize_labels(data.get("primary"))
-    secondary = normalize_labels(data.get("secondary"))
-    primary_keys = {label.casefold() for label in primary}
-    secondary = [label for label in secondary if label.casefold() not in primary_keys]
-    return primary, secondary
+    topics_value = data.get("topics")
+    if topics_value is None:
+        topics_value = data.get("primary")
+    details_value = data.get("additionalDetails")
+    if details_value is None:
+        details_value = data.get("secondary")
+    topics = normalize_labels(topics_value)
+    details = normalize_labels(details_value)
+    topic_keys = {label.casefold() for label in topics}
+    details = [label for label in details if label.casefold() not in topic_keys]
+    return topics, details
 
 
 def date_heading(date_key: str) -> str:
@@ -70,13 +80,21 @@ def _tag_section(value: str) -> str | None:
     stripped = value.strip()
     if TAG_OLD_HEADING_PATTERN.match(stripped):
         return ""
-    if TAG_PRIMARY_HEADING_PATTERN.match(stripped):
-        return "primary"
-    if TAG_SECONDARY_HEADING_PATTERN.match(stripped):
-        return "secondary"
+    if TAG_TOPICS_HEADING_PATTERN.match(stripped) or TAG_LEGACY_TOPICS_HEADING_PATTERN.match(
+        stripped
+    ):
+        return "topics"
+    if TAG_DETAILS_HEADING_PATTERN.match(
+        stripped
+    ) or TAG_LEGACY_DETAILS_HEADING_PATTERN.match(stripped):
+        return "details"
     match = TAG_OLD_SECTION_PATTERN.match(stripped)
     if match:
-        return match.group(1).lower()
+        name = match.group(1).casefold()
+        if name in ("topics", "primary"):
+            return "topics"
+        if name in ("additional details", "secondary"):
+            return "details"
     return None
 
 
@@ -91,8 +109,8 @@ def parse_entry(value: str) -> tuple[str, list[tuple[str, bool]], list[tuple[str
         while index < len(lines) and lines[index].strip() == "":
             index += 1
 
-    primary: list[tuple[str, bool]] = []
-    secondary: list[tuple[str, bool]] = []
+    topics: list[tuple[str, bool]] = []
+    details: list[tuple[str, bool]] = []
     section = ""
     while index < len(lines):
         stripped = lines[index].strip()
@@ -111,10 +129,10 @@ def parse_entry(value: str) -> tuple[str, list[tuple[str, bool]], list[tuple[str
             index += 1
             continue
         checkbox = TAG_CHECKBOX_PATTERN.match(stripped)
-        if checkbox and section in ("primary", "secondary"):
+        if checkbox and section in ("topics", "details"):
             label = checkbox.group(2).strip()
             if label:
-                target = primary if section == "primary" else secondary
+                target = topics if section == "topics" else details
                 target.append((label, checkbox.group(1).lower() == "x"))
             index += 1
             continue
@@ -127,16 +145,16 @@ def parse_entry(value: str) -> tuple[str, list[tuple[str, bool]], list[tuple[str
         while index < len(lines) and lines[index].strip() == "":
             index += 1
     body = "\n".join(lines[index:]).rstrip()
-    return body, primary, secondary
+    return body, topics, details
 
 
 def _existing_tags(
-    primary: list[tuple[str, bool]],
-    secondary: list[tuple[str, bool]],
+    topics: list[tuple[str, bool]],
+    details: list[tuple[str, bool]],
 ) -> tuple[dict[str, dict[str, object]], list[str]]:
     existing: dict[str, dict[str, object]] = {}
     order: list[str] = []
-    for section, items in (("primary", primary), ("secondary", secondary)):
+    for section, items in (("topics", topics), ("details", details)):
         for label, checked in items:
             key = label.casefold()
             if key not in existing:
@@ -152,17 +170,17 @@ def _existing_tags(
 
 
 def build_tag_block(
-    primary: list[str],
-    secondary: list[str],
-    existing_primary: list[tuple[str, bool]],
-    existing_secondary: list[tuple[str, bool]],
+    topics: list[str],
+    details: list[str],
+    existing_topics: list[tuple[str, bool]],
+    existing_details: list[tuple[str, bool]],
 ) -> list[str]:
-    existing, existing_order = _existing_tags(existing_primary, existing_secondary)
+    existing, existing_order = _existing_tags(existing_topics, existing_details)
     seen: set[str] = set()
     lines: list[str] = []
     sections = (
-        ("Primary Tags", "primary", primary),
-        ("Secondary Tags", "secondary", secondary),
+        ("Topics", "topics", topics),
+        ("Additional Details", "details", details),
     )
     for heading, section, labels in sections:
         items: list[tuple[str, bool]] = []
@@ -194,11 +212,11 @@ def build_tag_block(
 def render_entry(
     date_key: str,
     value: str,
-    primary: list[str],
-    secondary: list[str],
+    topics: list[str],
+    details: list[str],
 ) -> str:
-    body, existing_primary, existing_secondary = parse_entry(value)
-    tags = build_tag_block(primary, secondary, existing_primary, existing_secondary)
+    body, existing_topics, existing_details = parse_entry(value)
+    tags = build_tag_block(topics, details, existing_topics, existing_details)
     parts = [date_heading(date_key)]
     parts.extend(tags)
     content = "\n".join(parts).rstrip()
@@ -207,8 +225,17 @@ def render_entry(
     return content + "\n\n" + body + "\n"
 
 
+def split_entry_metadata_labels(value: str) -> tuple[str, list[str], list[str]]:
+    body, topics, details = parse_entry(value)
+    topic_labels = [label for label, checked in topics if checked]
+    detail_labels = [label for label, checked in details if checked]
+    return body, topic_labels, detail_labels
+
+
 def split_entry_metadata(value: str) -> tuple[str, set[str], set[str]]:
-    body, primary, secondary = parse_entry(value)
-    primary_tags = {label.casefold() for label, checked in primary if checked}
-    secondary_tags = {label.casefold() for label, checked in secondary if checked}
-    return body, primary_tags, secondary_tags
+    body, topic_labels, detail_labels = split_entry_metadata_labels(value)
+    return (
+        body,
+        {label.casefold() for label in topic_labels},
+        {label.casefold() for label in detail_labels},
+    )

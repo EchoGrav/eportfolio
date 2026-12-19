@@ -2,7 +2,7 @@
 
 An Omarchy bar plugin for dated portfolio entries. It creates or opens daily
 Markdown files, combines all entries into one editable Markdown file, adds a
-configurable primary/secondary tag checklist, attaches images and PDFs to a
+configurable topics/additional-details checklist, attaches images and PDFs to a
 selected date, stores cover details, and exports everything as a paginated PDF
 with a linked table of contents using a bundled template.
 
@@ -123,11 +123,11 @@ heading, the configured tag checklists and the entry body:
 
 ```markdown
 # 07.12.2026
-## Primary Tags
+## Topics
 - [x] School
 - [ ] Projects
 
-## Secondary Tags
+## Additional Details
 - [ ] Reflection
 - [ ] Research
 
@@ -142,7 +142,8 @@ Existing entries keep their body; opening them refreshes the date heading and
 tag sections. Checked tags are preserved, unchecked tags removed from the
 configuration are dropped, and newly configured tags are added in configuration
 order. The date heading is kept in sync with the entry file name. Older entries
-using `## Tags` with `### Primary` / `### Secondary` are converted when opened.
+using `## Tags` with `### Primary` / `### Secondary` or the previous
+`## Primary Tags` / `## Secondary Tags` headings are converted when opened.
 
 `Add media` opens the native system file chooser with multi-selection. Selected
 images and PDFs are copied to:
@@ -169,15 +170,17 @@ dated entries and the final review:
   and the tag sections.
 - `Lines` counts non-empty rendered lines after wrapping with the selected entry
   font and font size.
-- `Pages` matches the PDF export plan: cover, contents, entry text pages, media
-  pages and the final review.
+- `Pages` matches the PDF export plan: cover, contents, topic title pages, entry
+  text pages, media pages and the final review.
 - `Media` counts supported image and PDF attachment files in valid media date
   folders.
 
 Below the stats, every dated entry is listed with its attachment count and its
-attachments. Dates that only have attachments are listed too. Each entry and
-each attachment has an X button. Clicking it opens a confirmation dialog; `OK`
-confirms the deletion and `Cancel` keeps the item.
+attachments. Dates that only have attachments are listed too. Clicking an entry
+closes the panel and opens its Markdown file with the configured editor; dates
+without an entry file are not clickable. Each entry and each attachment has an X
+button. Clicking it opens a confirmation dialog; `OK` confirms the deletion and
+`Cancel` keeps the item.
 
 Deleting an entry removes its `entries/YYYY-MM-DD.md` file, its section in
 `entries/all-entries.md` and its sync state entry, while its attachments stay
@@ -207,22 +210,22 @@ file and then opens it with the configured editor. Entries are separated by
 ---
 
 # 07.12.2026
-## Primary Tags
+## Topics
 - [x] School
 - [ ] Projects
 
-## Secondary Tags
+## Additional Details
 - [ ] Reflection
 
 Today I worked on ...
 
 ---
 # 08.12.2026
-## Primary Tags
+## Topics
 - [ ] School
 - [ ] Projects
 
-## Secondary Tags
+## Additional Details
 - [ ] Reflection
 
 ...
@@ -287,22 +290,30 @@ media date folder. Dates are sorted ascending. Text pages come first for each
 date, followed by that date's media pages. A date with media but no Markdown
 entry is still exported.
 
+When the checked topic of a dated entry differs from the last topic shown, the
+exporter inserts a topic title page before the first date of the new block. It
+shows a small `Topic` label and the configured topic name in large type. Untagged
+dates do not create a title page and do not reset the previous topic; a topic
+that appears again after another topic starts a new block. Topic pages are
+included in the page numbers shown in the contents and in the `Overview` page
+count.
+
 After the cover, a `Contents` page lists every exported date with its page
-number and a clickable internal link. Entries are grouped by configured primary
-tags first, then by secondary tags; an entry with multiple checked tags appears
+number and a clickable internal link. Entries are grouped by configured topics
+first, then by additional details; an entry with multiple checked tags appears
 under each group. Entries without a configured tag are listed under `Other
 entries`, and the final review is listed last. Every PDF page, including the
-cover and contents pages, has a page number at the bottom.
+cover, contents and topic title pages, has a page number at the bottom.
 
 Text pages show `DD.MM.YYYY` in the selected entry font at regular weight and a
 larger size than the body. The entry area is shifted down to leave space below
 the heading for writing the matching topic, while its bottom edge stays fixed.
 The heading appends the chronological position among entries sharing the
-entry's first configured primary tag, for example `(3/7)`; entries without a
-primary tag omit it. If an entry checks multiple primary tags, the first one in
-`tags.json` is used. Continuation pages additionally add `(current/total)`.
-Media pages show `Media DD.MM.YYYY (current/total)` with the counter omitted for
-a single page. A selected PDF contributes one output page per source page.
+entry's first configured topic, for example `(3/7)`; entries without a topic
+omit it. If an entry checks multiple topics, the first one in `tags.json` is
+used. Continuation pages additionally add `(current/total)`. Media pages show
+`Media DD.MM.YYYY (current/total)` with the counter omitted for a single page.
+A selected PDF contributes one output page per source page.
 
 The bundled `ePortfolioTemplate.pdf` supplies the cover and the background for
 text and media pages. Fonts are bundled in `fonts/` (Barlow Condensed, IBM Plex
@@ -375,20 +386,21 @@ the system editor. The initial file has two empty strings:
 
 ```json
 {
-  "schemaVersion": 1,
-  "primary": "",
-  "secondary": ""
+  "schemaVersion": 2,
+  "topics": "",
+  "additionalDetails": ""
 }
 ```
 
-`primary` is for topic tags and `secondary` is for content tags. Enter tags in
-the strings separated by commas or newlines:
+`topics` drives the topic title pages and the chronological topic blocks;
+`additionalDetails` is for content details. Enter tags in the strings separated
+by commas or newlines:
 
 ```json
 {
-  "schemaVersion": 1,
-  "primary": "School, Projects",
-  "secondary": "Reflection, Research"
+  "schemaVersion": 2,
+  "topics": "School, Projects",
+  "additionalDetails": "Reflection, Research"
 }
 ```
 
@@ -399,12 +411,15 @@ tags are never lost; unchecked tags that are no longer configured are removed
 and newly configured tags are added unchecked in configuration order.
 
 Mark a tag in an entry by changing its checkbox from `- [ ]` to `- [x]`. The
-table of contents groups entries by primary tags first, then secondary tags; an
+table of contents groups entries by topics first, then additional details; an
 entry with multiple checked tags appears under each matching group.
 
 `conf/tags.json` is only the initial default. Unchanged default files from older
-plugin versions are migrated automatically. Tags that were already active in an
-entry but are removed from the configuration stay checked in that entry.
+plugin versions and older `primary` / `secondary` keys are migrated
+automatically. Older entry headings are still read and converted to `## Topics`
+and `## Additional Details` when an entry is opened. Tags that were already
+active in an entry but are removed from the configuration stay checked in that
+entry.
 
 Move the bar widget with:
 
