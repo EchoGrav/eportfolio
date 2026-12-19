@@ -96,8 +96,8 @@ def collect_stats(
     tags_path: Path,
 ) -> dict[str, Any]:
     _, _, _, entry_font, entry_font_size = _load_settings(settings_path)
-    topics, details = _load_tags(tags_path)
-    entries = _load_entries(entries_dir)
+    topics, details, renames = _load_tags(tags_path)
+    entries = _load_entries(entries_dir, renames)
     entries_by_date = {entry["date"]: entry for entry in entries}
     final_review = _load_final_review(entries_dir)
 

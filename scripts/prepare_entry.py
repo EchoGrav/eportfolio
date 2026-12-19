@@ -12,7 +12,13 @@ from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
-from entry_format import EntryFormatError, load_tags, render_entry
+from entry_format import (
+    EntryFormatError,
+    load_tags,
+    render_entry,
+    save_tag_state,
+)
+import sync_entries as sync
 
 DATE_KEY_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 FINAL_REVIEW_NAME = "final-review.md"
@@ -63,6 +69,19 @@ def _entry_lock(entries_dir: Path):
             os.close(fd)
 
 
+def _rewrite_renamed_entries(
+    entries_dir: Path,
+    topics: list[str],
+    details: list[str],
+    renames: dict[str, str],
+) -> None:
+    entries = sync._load_entries(entries_dir, topics, details, renames)
+    for date_key, content in entries.items():
+        target = entries_dir / f"{date_key}.md"
+        if target.read_text(encoding="utf-8") != content:
+            _write_secure(target, content)
+
+
 def _prepare_dated_entry(entries_dir: Path, date_key: str, tags_path: Path) -> Path:
     if not DATE_KEY_PATTERN.match(date_key):
         raise ValueError(f"Invalid date key: {date_key}")
@@ -73,17 +92,20 @@ def _prepare_dated_entry(entries_dir: Path, date_key: str, tags_path: Path) -> P
     if target.exists() and not target.is_file():
         raise OSError(f"Entry path is not a file: {target}")
 
-    topics, details = load_tags(tags_path)
+    topics, details, renames = load_tags(tags_path)
+    if renames:
+        _rewrite_renamed_entries(entries_dir, topics, details, renames)
     if target.exists():
         original = target.read_text(encoding="utf-8")
     else:
         original = ""
 
-    content = render_entry(date_key, original, topics, details)
+    content = render_entry(date_key, original, topics, details, renames)
     if not target.exists() or target.read_text(encoding="utf-8") != content:
         _write_secure(target, content)
     else:
         os.chmod(target, 0o600)
+    save_tag_state(tags_path, topics, details)
     return target
 
 
@@ -148,7 +170,7 @@ def main() -> int:
 
     try:
         path = _prepare(args.entries_dir, args.tags, args.date, args.final_review)
-    except (OSError, ValueError, EntryFormatError) as exc:
+    except (OSError, ValueError, EntryFormatError, sync.SyncError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
     print(path)

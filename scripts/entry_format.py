@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import difflib
 import json
+import os
 import re
+import tempfile
 from datetime import date
 from pathlib import Path
 
@@ -18,6 +21,8 @@ TAG_OLD_SECTION_PATTERN = re.compile(
 )
 TAG_CHECKBOX_PATTERN = re.compile(r"^[-*]\s+\[([ xX])\]\s+(.+?)\s*$")
 BODY_SEPARATOR_PATTERN = re.compile(r"^-{3,}\s*$")
+TAG_STATE_FILENAME = "tags-state.json"
+TAG_STATE_SCHEMA_VERSION = 1
 
 
 class EntryFormatError(Exception):
@@ -44,9 +49,100 @@ def normalize_labels(values) -> list[str]:
     return labels
 
 
-def load_tags(path: Path) -> tuple[list[str], list[str]]:
+def _tag_state_path(path: Path) -> Path:
+    return path.with_name(TAG_STATE_FILENAME)
+
+
+def _load_tag_state(path: Path) -> tuple[list[str], list[str]] | None:
+    state_path = _tag_state_path(path)
+    if not state_path.exists():
+        return None
+    if state_path.is_symlink():
+        raise EntryFormatError(f"Refusing symlinked tag state file: {state_path}")
+    if not state_path.is_file():
+        raise EntryFormatError(f"Tag state path is not a file: {state_path}")
+    try:
+        raw = state_path.read_text(encoding="utf-8")
+        data = json.loads(raw) if raw.strip() else {}
+    except (OSError, ValueError) as exc:
+        raise EntryFormatError(f"Tag state could not be read: {state_path} ({exc})") from exc
+    if not isinstance(data, dict):
+        raise EntryFormatError(f"Tag state must contain a JSON object: {state_path}")
+    topics = normalize_labels(data.get("topics"))
+    details = normalize_labels(data.get("additionalDetails"))
+    topic_keys = {label.casefold() for label in topics}
+    details = [label for label in details if label.casefold() not in topic_keys]
+    return topics, details
+
+
+def _write_tag_state(path: Path, topics: list[str], details: list[str]) -> None:
+    state_path = _tag_state_path(path)
+    if state_path.is_symlink():
+        raise EntryFormatError(f"Refusing symlinked tag state file: {state_path}")
+    payload = {
+        "schemaVersion": TAG_STATE_SCHEMA_VERSION,
+        "topics": list(topics),
+        "additionalDetails": list(details),
+    }
+    text = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    fd = -1
+    temporary = None
+    try:
+        fd, temporary_name = tempfile.mkstemp(
+            prefix=".eportfolio-tags-", dir=str(state_path.parent)
+        )
+        temporary = Path(temporary_name)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            fd = -1
+            os.fchmod(handle.fileno(), 0o600)
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, state_path)
+        os.chmod(state_path, 0o600)
+    except OSError as exc:
+        raise EntryFormatError(f"Tag state could not be written: {state_path} ({exc})") from exc
+    finally:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        if temporary is not None and temporary.exists():
+            try:
+                temporary.unlink()
+            except OSError:
+                pass
+
+
+def _detect_renames(
+    previous_labels: list[str],
+    current_labels: list[str],
+) -> dict[str, str]:
+    previous_keys = [label.casefold() for label in previous_labels]
+    current_keys = [label.casefold() for label in current_labels]
+    renames: dict[str, str] = {}
+    matcher = difflib.SequenceMatcher(
+        a=previous_keys,
+        b=current_keys,
+        autojunk=False,
+    )
+    for tag, old_start, old_end, new_start, new_end in matcher.get_opcodes():
+        if tag != "replace":
+            continue
+        for old_label, new_label in zip(
+            previous_labels[old_start:old_end],
+            current_labels[new_start:new_end],
+        ):
+            old_key = old_label.casefold()
+            if old_key != new_label.casefold():
+                renames[old_key] = new_label
+    return renames
+
+
+def load_tags(path: Path) -> tuple[list[str], list[str], dict[str, str]]:
     if not path.exists():
-        return [], []
+        return [], [], {}
     if path.is_symlink():
         raise EntryFormatError(f"Refusing symlinked tags file: {path}")
     if not path.is_file():
@@ -68,7 +164,19 @@ def load_tags(path: Path) -> tuple[list[str], list[str]]:
     details = normalize_labels(details_value)
     topic_keys = {label.casefold() for label in topics}
     details = [label for label in details if label.casefold() not in topic_keys]
-    return topics, details
+
+    previous = _load_tag_state(path)
+    if previous is None:
+        _write_tag_state(path, topics, details)
+        return topics, details, {}
+    renames = _detect_renames(previous[0], topics)
+    renames.update(_detect_renames(previous[1], details))
+    return topics, details, renames
+
+
+def save_tag_state(path: Path, topics: list[str], details: list[str]) -> None:
+    if path.is_file():
+        _write_tag_state(path, topics, details)
 
 
 def date_heading(date_key: str) -> str:
@@ -169,13 +277,30 @@ def _existing_tags(
     return existing, order
 
 
+def _apply_renames(
+    items: list[tuple[str, bool]],
+    renames: dict[str, str] | None,
+) -> list[tuple[str, bool]]:
+    if not renames:
+        return items
+    renamed: list[tuple[str, bool]] = []
+    for label, checked in items:
+        replacement = renames.get(label.casefold())
+        renamed.append((replacement if replacement is not None else label, checked))
+    return renamed
+
+
 def build_tag_block(
     topics: list[str],
     details: list[str],
     existing_topics: list[tuple[str, bool]],
     existing_details: list[tuple[str, bool]],
+    renames: dict[str, str] | None = None,
 ) -> list[str]:
-    existing, existing_order = _existing_tags(existing_topics, existing_details)
+    existing, existing_order = _existing_tags(
+        _apply_renames(existing_topics, renames),
+        _apply_renames(existing_details, renames),
+    )
     seen: set[str] = set()
     lines: list[str] = []
     sections = (
@@ -214,9 +339,16 @@ def render_entry(
     value: str,
     topics: list[str],
     details: list[str],
+    renames: dict[str, str] | None = None,
 ) -> str:
     body, existing_topics, existing_details = parse_entry(value)
-    tags = build_tag_block(topics, details, existing_topics, existing_details)
+    tags = build_tag_block(
+        topics,
+        details,
+        existing_topics,
+        existing_details,
+        renames,
+    )
     parts = [date_heading(date_key)]
     parts.extend(tags)
     content = "\n".join(parts).rstrip()

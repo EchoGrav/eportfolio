@@ -139,11 +139,12 @@ start immediately. Mark a tag with `[x]` to assign it to the entry. The tag
 sections are metadata and are not rendered in the PDF.
 
 Existing entries keep their body; opening them refreshes the date heading and
-tag sections. Checked tags are preserved, unchecked tags removed from the
-configuration are dropped, and newly configured tags are added in configuration
-order. The date heading is kept in sync with the entry file name. Older entries
-using `## Tags` with `### Primary` / `### Secondary` or the previous
-`## Primary Tags` / `## Secondary Tags` headings are converted when opened.
+tag sections. Checked tags are preserved and newly configured tags are added
+unchecked in configuration order. When a configured tag is renamed, its
+checkboxes in all entries are renamed too and keep their checked state. The date
+heading is kept in sync with the entry file name. Older entries using `## Tags`
+with `### Primary` / `### Secondary` or the previous `## Primary Tags` /
+`## Secondary Tags` headings are converted when opened.
 
 `Add media` opens the native system file chooser with multi-selection. Selected
 images and PDFs are copied to:
@@ -299,11 +300,13 @@ included in the page numbers shown in the contents and in the `Overview` page
 count.
 
 After the cover, a `Contents` page lists every exported date with its page
-number and a clickable internal link. Entries are grouped by configured topics
-first, then by additional details; an entry with multiple checked tags appears
-under each group. Entries without a configured tag are listed under `Other
-entries`, and the final review is listed last. Every PDF page, including the
-cover, contents and topic title pages, has a page number at the bottom.
+number and a clickable internal link. Entries are grouped under a `Topics:`
+heading by configured topics first, then under an `Additional Details:` heading
+by configured additional details. Both group headings are larger than the tag
+labels and smaller than the `Contents` title. An entry with multiple checked tags
+appears under each group. Entries without a configured tag are listed under
+`Other entries`, and the final review is listed last. Every PDF page, including
+the cover, contents and topic title pages, has a page number at the bottom.
 
 Text pages show `DD.MM.YYYY` in the selected entry font at regular weight and a
 larger size than the body. The entry area is shifted down to leave space below
@@ -406,20 +409,24 @@ by commas or newlines:
 
 Leave a string empty if that group should have no tags. Arrays such as
 `["School", "Projects"]` are still accepted. After saving the file, reopen an
-entry or the combined entries file to refresh the tag sections. Existing checked
-tags are never lost; unchecked tags that are no longer configured are removed
-and newly configured tags are added unchecked in configuration order.
+entry or the combined entries file to refresh the tag sections. When a tag is
+renamed (its label changes in the same list), all entries are updated to the new
+label and keep their checked state; the old label is removed instead of staying
+checked. Unchecked tags that are no longer configured are dropped, and newly
+configured tags are added unchecked in configuration order. Checked tags that
+are removed without a rename stay checked.
 
 Mark a tag in an entry by changing its checkbox from `- [ ]` to `- [x]`. The
-table of contents groups entries by topics first, then additional details; an
-entry with multiple checked tags appears under each matching group.
+table of contents groups entries under `Topics:` first, then under
+`Additional Details:`; an entry with multiple checked tags appears under each
+matching group.
 
 `conf/tags.json` is only the initial default. Unchanged default files from older
 plugin versions and older `primary` / `secondary` keys are migrated
 automatically. Older entry headings are still read and converted to `## Topics`
-and `## Additional Details` when an entry is opened. Tags that were already
-active in an entry but are removed from the configuration stay checked in that
-entry.
+and `## Additional Details` when an entry is opened. The plugin keeps the last
+synchronized tag labels in `tags-state.json` next to `tags.json` to detect
+renames; do not edit that file.
 
 Move the bar widget with:
 
@@ -438,6 +445,7 @@ orientations.
 ~/.local/state/eportfolio/
 ├── settings.json
 ├── tags.json
+├── tags-state.json
 ├── entries/
 │   ├── YYYY-MM-DD.md
 │   └── final-review.md
@@ -454,6 +462,12 @@ or media folders automatically. Symlinked state, entries, media, settings, tags
 or final-review paths and symlinked entry/media write targets are rejected. PDF
 export writes to a unique private staging file in the destination directory and
 atomically replaces the target.
+
+Entries without a configured tag are listed under `Other entries` whenever at
+least one topic or additional-details group has matching dates. This includes
+entries with no checked tags, entries whose only checked tags were removed from
+the configuration, and media-only dates without a Markdown entry. If no
+configured group has matching dates, the same list is labeled `Entries`.
 
 Only Markdown files with a valid ISO date name plus `entries/final-review.md`
 are exported. Media folders whose names are not valid ISO dates are ignored.

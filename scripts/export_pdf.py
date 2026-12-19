@@ -202,6 +202,10 @@ PDF_CONFIG: dict[str, Any] = {
         "width": 475,
         "top": 730,
         "bottom": 54,
+        "sectionSize": 15,
+        "sectionHeight": 32,
+        "topicsLabel": "Topics:",
+        "additionalDetailsLabel": "Additional Details:",
         "groupSize": 11,
         "entrySize": 10,
         "groupHeight": 26,
@@ -1070,7 +1074,7 @@ def _load_settings(path: Path) -> tuple[dict[str, str], str, str, str, int]:
     return cover, destination, filename, entry_font, entry_font_size
 
 
-def _load_tags(path: Path) -> tuple[list[str], list[str]]:
+def _load_tags(path: Path) -> tuple[list[str], list[str], dict[str, str]]:
     try:
         return load_tag_config(path)
     except EntryFormatError as exc:
@@ -1100,7 +1104,10 @@ def _ensure_directory(path: Path, label: str) -> None:
         raise ExportError(f"{label} permissions could not be secured: {path} ({exc})") from exc
 
 
-def _load_entries(entries_dir: Path) -> list[dict[str, Any]]:
+def _load_entries(
+    entries_dir: Path,
+    renames: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
     if not entries_dir.exists():
         raise ExportError(f"Entries directory does not exist: {entries_dir}")
     if entries_dir.is_symlink():
@@ -1127,6 +1134,13 @@ def _load_entries(entries_dir: Path) -> list[dict[str, Any]]:
         except OSError as exc:
             raise ExportError(f"Entry could not be read: {path} ({exc})") from exc
         body, topic_labels, detail_labels = _split_entry_metadata(text)
+        if renames:
+            topic_labels = [
+                renames.get(label.casefold(), label) for label in topic_labels
+            ]
+            detail_labels = [
+                renames.get(label.casefold(), label) for label in detail_labels
+            ]
         topics = {label.casefold() for label in topic_labels}
         details = {label.casefold() for label in detail_labels}
         entries.append(
@@ -1670,19 +1684,41 @@ def _build_toc_groups(
     topics: list[str],
     details: list[str],
 ) -> list[dict[str, Any]]:
+    configured_keys = {label.casefold() for label in topics + details}
     groups: list[dict[str, Any]] = []
-    configured_keys: set[str] = set()
-    for label in topics + details:
-        key = label.casefold()
-        configured_keys.add(key)
-        members = [
-            date_key
-            for date_key in dates
-            if date_key in entries_by_date
-            and key in entries_by_date[date_key]["tags"]
-        ]
-        if members:
-            groups.append({"label": label, "dates": members})
+
+    def tagged_groups(labels: list[str]) -> list[dict[str, Any]]:
+        built: list[dict[str, Any]] = []
+        for label in labels:
+            key = label.casefold()
+            members = [
+                date_key
+                for date_key in dates
+                if date_key in entries_by_date
+                and key in entries_by_date[date_key]["tags"]
+            ]
+            if members:
+                built.append({"kind": "group", "label": label, "dates": members})
+        return built
+
+    topic_groups = tagged_groups(topics)
+    detail_groups = tagged_groups(details)
+    if topic_groups:
+        groups.append(
+            {
+                "kind": "section",
+                "label": str(PDF_CONFIG["toc"]["topicsLabel"]),
+            }
+        )
+        groups.extend(topic_groups)
+    if detail_groups:
+        groups.append(
+            {
+                "kind": "section",
+                "label": str(PDF_CONFIG["toc"]["additionalDetailsLabel"]),
+            }
+        )
+        groups.extend(detail_groups)
 
     untagged = [
         date_key
@@ -1691,8 +1727,8 @@ def _build_toc_groups(
         or not (entries_by_date[date_key]["tags"] & configured_keys)
     ]
     if untagged:
-        label = "Other entries" if groups else "Entries"
-        groups.append({"label": label, "dates": untagged})
+        label = "Other entries" if topic_groups or detail_groups else "Entries"
+        groups.append({"kind": "group", "label": label, "dates": untagged})
     return groups
 
 
@@ -1703,6 +1739,8 @@ def _paginate_toc(
     config = PDF_CONFIG["toc"]
     top = float(config["top"])
     bottom = float(config["bottom"])
+    section_size = float(config["sectionSize"])
+    section_height = float(config["sectionHeight"])
     group_size = float(config["groupSize"])
     entry_size = float(config["entrySize"])
     group_height = float(config["groupHeight"])
@@ -1713,10 +1751,36 @@ def _paginate_toc(
     cursor = top
 
     for group in groups:
+        if group.get("kind") == "section":
+            gap = group_gap if pages[-1] else 0.0
+            if (
+                pages[-1]
+                and cursor
+                - gap
+                - section_height
+                - group_height
+                - entry_height
+                < bottom
+            ):
+                pages.append([])
+                cursor = top
+                gap = 0.0
+            cursor -= gap
+            pages[-1].append(
+                {
+                    "kind": "section",
+                    "label": group["label"],
+                    "baseline": cursor - section_size,
+                }
+            )
+            cursor -= section_height
+            continue
+
         group_dates = group["dates"]
         if not group_dates:
             continue
-        gap = group_gap if pages[-1] else 0.0
+        previous_kind = pages[-1][-1].get("kind") if pages[-1] else ""
+        gap = 0.0 if not pages[-1] or previous_kind == "section" else group_gap
         if pages[-1] and cursor - gap - group_height - entry_height < bottom:
             pages.append([])
             cursor = top
@@ -1811,6 +1875,11 @@ def _draw_toc_page(
 
     for item in items:
         baseline = float(item["baseline"])
+        if item["kind"] == "section":
+            pdf.setFillColor(accent)
+            pdf.setFont(fonts["entry_bold"], float(config["sectionSize"]))
+            pdf.drawString(float(config["x"]), baseline, str(item["label"]))
+            continue
         if item["kind"] == "group":
             pdf.setFillColor(accent)
             pdf.setFont(fonts["entry_bold"], float(config["groupSize"]))
@@ -2216,8 +2285,8 @@ def export_portfolio(
     cover, destination, filename_setting, entry_font, entry_font_size = _load_settings(
         settings_path
     )
-    topics, details = _load_tags(tags_path)
-    entries = _load_entries(entries_dir)
+    topics, details, renames = _load_tags(tags_path)
+    entries = _load_entries(entries_dir, renames)
     entries_by_date = {entry["date"]: entry for entry in entries}
     media_by_date = _load_media(media_dir)
     final_review = _load_final_review(entries_dir)

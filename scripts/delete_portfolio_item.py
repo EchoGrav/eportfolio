@@ -60,15 +60,16 @@ def delete_entry(state_dir: Path, tags_path: Path, date_key: str) -> None:
     combined_path = entries_dir / "all-entries.md"
     state_path = state_dir / "all-entries-sync.json"
 
-    topics, details = sync.load_tags(tags_path)
+    topics, details, renames = sync.load_tags(tags_path)
     lock_path = state_path.with_name(state_path.name + ".lock")
     with sync._sync_lock(lock_path):
         previous = sync._load_state(state_path)
-        entries = sync._load_entries(entries_dir, topics, details)
+        entries = sync._load_entries(entries_dir, topics, details, renames)
         preamble, combined_blocks, _combined_exists = sync._load_combined(
             combined_path,
             topics,
             details,
+            renames,
         )
         if date_key not in entries and date_key not in combined_blocks:
             raise DeleteError(f"Entry not found: {date_key}")

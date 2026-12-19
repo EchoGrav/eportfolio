@@ -14,7 +14,12 @@ from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
-from entry_format import EntryFormatError, load_tags, render_entry
+from entry_format import (
+    EntryFormatError,
+    load_tags,
+    render_entry,
+    save_tag_state,
+)
 
 DATE_KEY_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DATE_HEADING_PARTS_PATTERN = re.compile(r"^#\s+(\d{1,2})\.(\d{1,2})\.(\d{4})\s*$")
@@ -58,8 +63,9 @@ def _entry_content(
     value: str,
     topics: list[str],
     details: list[str],
+    renames: dict[str, str] | None = None,
 ) -> str:
-    return render_entry(date_key, value, topics, details)
+    return render_entry(date_key, value, topics, details, renames)
 
 
 def _hash(value: str) -> str:
@@ -156,6 +162,7 @@ def _parse_legacy_combined(
     value: str,
     topics: list[str],
     details: list[str],
+    renames: dict[str, str] | None = None,
 ) -> tuple[str, dict[str, str], int]:
     normalized = _normalize_text(value)
     lines = normalized.split("\n")
@@ -192,7 +199,7 @@ def _parse_legacy_combined(
             raise SyncError(f"Unexpected text after entry block: {date_key}")
 
         block = "\n".join(lines[start + 1 : end])
-        blocks[date_key] = _entry_content(date_key, block, topics, details)
+        blocks[date_key] = _entry_content(date_key, block, topics, details, renames)
     return preamble, blocks, len(starts)
 
 
@@ -218,6 +225,7 @@ def _parse_heading_combined(
     value: str,
     topics: list[str],
     details: list[str],
+    renames: dict[str, str] | None = None,
 ) -> tuple[str, dict[str, str], int]:
     normalized = _normalize_text(value)
     lines = normalized.split("\n")
@@ -248,6 +256,7 @@ def _parse_heading_combined(
             "\n".join(block_lines),
             topics,
             details,
+            renames,
         )
     return preamble, blocks, len(starts)
 
@@ -256,14 +265,23 @@ def _parse_combined(
     value: str,
     topics: list[str],
     details: list[str],
+    renames: dict[str, str] | None = None,
 ) -> tuple[str, dict[str, str], int]:
     normalized = _normalize_text(value)
     lines = normalized.split("\n")
     if any(ENTRY_START_PATTERN.match(line) for line in lines):
-        preamble, blocks, count = _parse_legacy_combined(normalized, topics, details)
+        preamble, blocks, count = _parse_legacy_combined(
+            normalized,
+            topics,
+            details,
+            renames,
+        )
     else:
         preamble, blocks, count = _parse_heading_combined(
-            normalized, topics, details
+            normalized,
+            topics,
+            details,
+            renames,
         )
     if preamble == _canonical_content(LEGACY_DEFAULT_PREAMBLE):
         preamble = DEFAULT_PREAMBLE
@@ -274,6 +292,7 @@ def _load_combined(
     path: Path,
     topics: list[str],
     details: list[str],
+    renames: dict[str, str] | None = None,
 ) -> tuple[str, dict[str, str], bool]:
     if path.is_symlink():
         raise SyncError(f"Refusing symlinked combined entries file: {path}")
@@ -282,7 +301,7 @@ def _load_combined(
     if not path.is_file():
         raise SyncError(f"Combined entries path is not a file: {path}")
     raw = _read_text(path, "combined entries file")
-    preamble, blocks, _count = _parse_combined(raw, topics, details)
+    preamble, blocks, _count = _parse_combined(raw, topics, details, renames)
     return preamble, blocks, True
 
 
@@ -290,6 +309,7 @@ def _load_entries(
     entries_dir: Path,
     topics: list[str],
     details: list[str],
+    renames: dict[str, str] | None = None,
 ) -> dict[str, str]:
     if entries_dir.is_symlink():
         raise SyncError(f"Refusing symlinked entries directory: {entries_dir}")
@@ -316,6 +336,7 @@ def _load_entries(
             _read_text(path, f"entry {date_key}"),
             topics,
             details,
+            renames,
         )
     return entries
 
@@ -411,13 +432,15 @@ def _sync_open(
     state_path: Path,
     topics: list[str],
     details: list[str],
+    renames: dict[str, str] | None = None,
 ) -> None:
     previous = _load_state(state_path)
-    entries = _load_entries(entries_dir, topics, details)
+    entries = _load_entries(entries_dir, topics, details, renames)
     preamble, combined_blocks, combined_exists = _load_combined(
         combined_path,
         topics,
         details,
+        renames,
     )
     combined_mtime = _mtime_ns(combined_path) if combined_exists else 0
 
@@ -468,18 +491,20 @@ def _sync_import(
     state_path: Path,
     topics: list[str],
     details: list[str],
+    renames: dict[str, str] | None = None,
 ) -> None:
     if combined_path.is_symlink():
         raise SyncError(f"Refusing symlinked combined entries file: {combined_path}")
     if not combined_path.exists():
         return
 
-    entries = _load_entries(entries_dir, topics, details)
+    entries = _load_entries(entries_dir, topics, details, renames)
     previous = _load_state(state_path)
     _preamble, combined_blocks, _combined_exists = _load_combined(
         combined_path,
         topics,
         details,
+        renames,
     )
     if not combined_blocks:
         return
@@ -535,7 +560,7 @@ def main() -> int:
         _ensure_directory(state_path.parent, "sync state directory")
         if combined_path.parent.resolve() != entries_dir.resolve():
             raise SyncError("Combined entries file must be inside the entries directory")
-        topics, details = load_tags(tags_path)
+        topics, details, renames = load_tags(tags_path)
         lock_path = state_path.with_name(state_path.name + ".lock")
         with _sync_lock(lock_path):
             if args.mode == "open":
@@ -545,7 +570,9 @@ def main() -> int:
                     state_path,
                     topics,
                     details,
+                    renames,
                 )
+                save_tag_state(tags_path, topics, details)
             else:
                 _sync_import(
                     entries_dir,
@@ -553,6 +580,7 @@ def main() -> int:
                     state_path,
                     topics,
                     details,
+                    renames,
                 )
     except (OSError, ValueError, SyncError, EntryFormatError) as exc:
         print(str(exc), file=sys.stderr)
