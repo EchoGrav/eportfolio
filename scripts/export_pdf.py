@@ -222,7 +222,7 @@ PDF_CONFIG: dict[str, Any] = {
         "groupHeight": 26,
         "entryHeight": 17,
         "groupGap": 12,
-        "sectionGap": 24,
+        "sectionGap": 48,
         "indent": 16,
         "emptyText": "No entries yet.",
     },
