@@ -314,11 +314,12 @@ to the date, for example `18.08.2026 (1/2)`. Entries with a topic show
 `Stunde 3/4 des Themas <topic>` on a second line beneath the date, where `3` is
 the chronological position among entries sharing the entry's first configured
 topic and `4` is the total for that topic; untagged entries omit this line. If
-an entry checks multiple topics, the first one in `tags.json` is used. The entry
-area is shifted down to leave space below the heading, while its bottom edge
-stays fixed. Media pages show `Media DD.MM.YYYY (current/total)` with the counter
-omitted for a single page. A selected PDF contributes one output page per source
-page.
+an entry checks multiple topics, the first one in `tags.json` is used. A thin
+accent-colored rule below the header separates it from the body; it starts at
+the date's left edge and spans 40% of the page width. The entry area is shifted
+down to leave space below the heading, while its bottom edge stays fixed. Media
+pages show `Media DD.MM.YYYY (current/total)` with the counter omitted for a
+single page. A selected PDF contributes one output page per source page.
 
 The bundled `ePortfolioTemplate.pdf` supplies the cover and the background for
 text and media pages. Fonts are bundled in `fonts/` (Barlow Condensed, IBM Plex

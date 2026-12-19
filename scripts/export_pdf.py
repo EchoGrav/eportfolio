@@ -176,6 +176,11 @@ PDF_CONFIG: dict[str, Any] = {
             "weight": "entry_regular",
             "maxWidth": 475,
         },
+        "headerRule": {
+            "y": 738,
+            "widthRatio": 0.4,
+            "thickness": 0.6,
+        },
         "text": {
             "x": 78,
             "y": 50,
@@ -217,6 +222,7 @@ PDF_CONFIG: dict[str, Any] = {
         "groupHeight": 26,
         "entryHeight": 17,
         "groupGap": 12,
+        "sectionGap": 24,
         "indent": 16,
         "emptyText": "No entries yet.",
     },
@@ -1447,6 +1453,19 @@ def _draw_topic_progress(pdf: Any, text: str, fonts: dict[str, str]) -> None:
     )
 
 
+def _draw_entry_rule(pdf: Any) -> None:
+    config = PDF_CONFIG["entry"]["headerRule"]
+    accent = HexColor(PDF_CONFIG["colors"]["accent"])
+    x = float(PDF_CONFIG["entry"]["date"]["x"])
+    width = float(PDF_CONFIG["page"]["width"]) * float(config["widthRatio"])
+    y = float(config["y"])
+    pdf.saveState()
+    pdf.setStrokeColor(accent)
+    pdf.setLineWidth(float(config["thickness"]))
+    pdf.line(x, y, x + width, y)
+    pdf.restoreState()
+
+
 def _draw_text_line(
     pdf: Any,
     text: str,
@@ -1573,6 +1592,7 @@ def _draw_entry_page(
     _draw_date_header(pdf, header_text, fonts)
     if subtitle_text:
         _draw_topic_progress(pdf, subtitle_text, fonts)
+    _draw_entry_rule(pdf)
 
     text_config = config["text"]
     padding = float(text_config["padding"])
@@ -1772,13 +1792,14 @@ def _paginate_toc(
     group_height = float(config["groupHeight"])
     entry_height = float(config["entryHeight"])
     group_gap = float(config["groupGap"])
+    section_gap = float(config["sectionGap"])
 
     pages: list[list[dict[str, Any]]] = [[]]
     cursor = top
 
     for group in groups:
         if group.get("kind") == "section":
-            gap = group_gap if pages[-1] else 0.0
+            gap = section_gap if pages[-1] else 0.0
             if (
                 pages[-1]
                 and cursor
