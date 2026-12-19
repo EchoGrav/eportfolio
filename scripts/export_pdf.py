@@ -170,6 +170,12 @@ PDF_CONFIG: dict[str, Any] = {
             "weight": "entry_regular",
             "syntheticItalicSkew": 0.22,
         },
+        "topicProgress": {
+            "y": 762,
+            "size": 12,
+            "weight": "entry_regular",
+            "maxWidth": 475,
+        },
         "text": {
             "x": 78,
             "y": 50,
@@ -1403,7 +1409,9 @@ def _build_tag_progress(topic_by_date: dict[str, str]) -> dict[str, str]:
     for date_key in sorted(topic_by_date):
         topic = topic_by_date[date_key]
         positions[topic] = positions.get(topic, 0) + 1
-        progress[date_key] = f"({positions[topic]}/{totals[topic]})"
+        progress[date_key] = (
+            f"Stunde {positions[topic]}/{totals[topic]} des Themas {topic}"
+        )
     return progress
 
 
@@ -1422,6 +1430,21 @@ def _draw_date_header(pdf: Any, text: str, fonts: dict[str, str]) -> None:
         pdf.restoreState()
     else:
         pdf.drawString(float(date_config["x"]), date_y, text)
+
+
+def _draw_topic_progress(pdf: Any, text: str, fonts: dict[str, str]) -> None:
+    config = PDF_CONFIG["entry"]["topicProgress"]
+    accent = HexColor(PDF_CONFIG["colors"]["accent"])
+    _draw_bounded_text(
+        pdf,
+        text,
+        float(PDF_CONFIG["entry"]["date"]["x"]),
+        float(config["y"]),
+        float(config["maxWidth"]),
+        fonts[str(config["weight"])],
+        float(config["size"]),
+        accent,
+    )
 
 
 def _draw_text_line(
@@ -1542,11 +1565,14 @@ def _draw_entry_page(
     fonts: dict[str, str],
     entry_font: str = DEFAULT_ENTRY_FONT,
     entry_font_size: int = DEFAULT_ENTRY_FONT_SIZE,
+    subtitle_text: str = "",
 ) -> None:
     config = PDF_CONFIG["entry"]
     text_color = HexColor(PDF_CONFIG["colors"]["text"])
 
     _draw_date_header(pdf, header_text, fonts)
+    if subtitle_text:
+        _draw_topic_progress(pdf, subtitle_text, fonts)
 
     text_config = config["text"]
     padding = float(text_config["padding"])
@@ -2048,8 +2074,6 @@ def _build_overlay(
         text_total = len(text_pages)
         for page_index, page_lines in enumerate(text_pages):
             header = _format_date(date_key)
-            if date_key in tag_progress:
-                header += f" {tag_progress[date_key]}"
             if text_total > 1:
                 header += f" ({page_index + 1}/{text_total})"
             _draw_entry_page(
@@ -2059,6 +2083,7 @@ def _build_overlay(
                 fonts,
                 entry_font,
                 entry_font_size,
+                tag_progress.get(date_key, ""),
             )
             _finish_page(pdf, page_number, fonts)
             media_pages.append(None)

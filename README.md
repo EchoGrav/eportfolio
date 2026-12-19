@@ -309,14 +309,16 @@ appears under each group. Entries without a configured tag are listed under
 the cover, contents and topic title pages, has a page number at the bottom.
 
 Text pages show `DD.MM.YYYY` in the selected entry font at regular weight and a
-larger size than the body. The entry area is shifted down to leave space below
-the heading for writing the matching topic, while its bottom edge stays fixed.
-The heading appends the chronological position among entries sharing the
-entry's first configured topic, for example `(3/7)`; entries without a topic
-omit it. If an entry checks multiple topics, the first one in `tags.json` is
-used. Continuation pages additionally add `(current/total)`. Media pages show
-`Media DD.MM.YYYY (current/total)` with the counter omitted for a single page.
-A selected PDF contributes one output page per source page.
+larger size than the body. Continuation pages append `(current/total)` directly
+to the date, for example `18.08.2026 (1/2)`. Entries with a topic show
+`Stunde 3/4 des Themas <topic>` on a second line beneath the date, where `3` is
+the chronological position among entries sharing the entry's first configured
+topic and `4` is the total for that topic; untagged entries omit this line. If
+an entry checks multiple topics, the first one in `tags.json` is used. The entry
+area is shifted down to leave space below the heading, while its bottom edge
+stays fixed. Media pages show `Media DD.MM.YYYY (current/total)` with the counter
+omitted for a single page. A selected PDF contributes one output page per source
+page.
 
 The bundled `ePortfolioTemplate.pdf` supplies the cover and the background for
 text and media pages. Fonts are bundled in `fonts/` (Barlow Condensed, IBM Plex
