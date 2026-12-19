@@ -179,7 +179,7 @@ PDF_CONFIG: dict[str, Any] = {
         "headerRule": {
             "y": 738,
             "widthRatio": 0.4,
-            "thickness": 0.6,
+            "thickness": 1.2,
         },
         "text": {
             "x": 78,
